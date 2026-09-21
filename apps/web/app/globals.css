@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --border: #e2e8f0;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+  }
+
+  * {
+    border-color: #e2e8f0;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #0f172a;
+    min-height: 100vh;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer utilities {
+  /* Numeric typography enforcement */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Status badge styling utilities */
+  .badge-valid {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-green-50 text-green-700 border border-green-200;
+  }
+
+  .badge-conflict {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-50 text-red-700 border border-red-200;
+  }
+
+  .badge-invalid {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-50 text-red-700 border border-red-200;
+  }
+
+  .badge-suspicious {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200;
+  }
+
+  /* Hash fingerprint display styling */
+  .hash-display {
+    @apply font-mono text-xs tabular-nums text-slate-600 bg-slate-50 px-2 py-1 rounded border border-slate-200 break-all;
+  }
+}
