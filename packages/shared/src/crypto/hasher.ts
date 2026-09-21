@@ -94,6 +94,22 @@ export function calculateCandidateHash(data: {
 }
 
 /**
+ * Calculates a deterministic SHA-256 cryptographic hash for a conflict record.
+ * Format:
+ * SHA-256(observationId1 + ":" + observationId2 + ":" + reason + ":" + (createdAt instanceof Date ? createdAt.toISOString() : createdAt))
+ */
+export function calculateConflictHash(data: {
+  observationId1: string;
+  observationId2: string;
+  reason: string;
+  createdAt: string | Date;
+}): string {
+  const createdStr = data.createdAt instanceof Date ? data.createdAt.toISOString() : data.createdAt;
+  const payload = `${data.observationId1}:${data.observationId2}:${data.reason}:${createdStr}`;
+  return sha256(payload);
+}
+
+/**
  * Verifies that a stored observation hash matches the recalculation from the observation data.
  */
 export function verifyObservationHash(
@@ -102,3 +118,4 @@ export function verifyObservationHash(
 ): boolean {
   return calculateObservationHash(data) === storedHash;
 }
+
