@@ -1,0 +1,121 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  OBSERVER
+  ADMIN
+}
+
+enum ObservationStatus {
+  VALID
+  SUSPICIOUS
+  INVALID
+  CONFLICT
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  role         Role     @default(OBSERVER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  hash         String
+
+  createdStations  PollingStation[]         @relation("StationCreator")
+  assignedStations ObserverPollingStation[]
+  observations     Observation[]
+  auditLogs        AuditLog[]
+}
+
+model PollingStation {
+  id               String   @id @default(uuid())
+  name             String   @unique
+  county           String?
+  ward             String?
+  registeredVoters Int?     // Upper limit threshold for vote sanity check
+  createdById      String
+  createdBy        User     @relation("StationCreator", fields: [createdById], references: [id])
+  createdAt        DateTime @default(now())
+  hash             String
+
+  observers        ObserverPollingStation[]
+  observations     Observation[]
+}
+
+model ObserverPollingStation {
+  id               String   @id @default(uuid())
+  observerId       String
+  pollingStationId String
+  assignedAt       DateTime @default(now())
+  hash             String
+
+  observer         User           @relation(fields: [observerId], references: [id])
+  pollingStation   PollingStation @relation(fields: [pollingStationId], references: [id])
+
+  @@unique([observerId, pollingStationId])
+}
+
+model Candidate {
+  id        String   @id @default(uuid())
+  name      String
+  position  String   // e.g., "Presidential", "Governor", "MP", "MCA"
+  createdAt DateTime @default(now())
+  hash      String
+
+  @@unique([name, position])
+}
+
+model Observation {
+  id                String            @id @default(uuid())
+  submissionGroupId String            // Groups all candidate counts from a single ballot submission
+  observerId        String
+  pollingStationId  String
+  position          String
+  candidateName     String
+  votes             Int               // Must be >= 0
+  photoUrl          String            // Cloudflare R2 public URL
+  status            ObservationStatus @default(VALID)
+  createdAt         DateTime          @default(now())
+  hash              String            // Cryptographic SHA-256 fingerprint
+
+  observer          User           @relation(fields: [observerId], references: [id])
+  pollingStation    PollingStation @relation(fields: [pollingStationId], references: [id])
+
+  primaryConflicts   Conflict[] @relation("Obs1")
+  secondaryConflicts Conflict[] @relation("Obs2")
+
+  @@index([pollingStationId, position, candidateName])
+  @@index([status])
+}
+
+model Conflict {
+  id             String   @id @default(uuid())
+  observationId1 String
+  observationId2 String
+  reason         String   // "Different vote counts", "Duplicate submission", "Voter threshold exceeded"
+  createdAt      DateTime @default(now())
+  hash           String
+
+  observation1   Observation @relation("Obs1", fields: [observationId1], references: [id])
+  observation2   Observation @relation("Obs2", fields: [observationId2], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String
+  actionType  String   // "SUBMISSION", "FLAG_STATUS", "CONFLICT_DETECTED", "TALLY_EXPORT"
+  targetId    String
+  targetTable String
+  details     Json?
+  timestamp   DateTime @default(now())
+  hash        String
+
+  actor       User     @relation(fields: [actorId], references: [id])
+}

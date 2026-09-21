@@ -64,6 +64,36 @@ export function calculateStationHash(data: {
 }
 
 /**
+ * Calculates a deterministic SHA-256 cryptographic hash for a user record.
+ * Format:
+ * SHA-256(username + ":" + role + ":" + (createdAt instanceof Date ? createdAt.toISOString() : createdAt))
+ */
+export function calculateUserHash(data: {
+  username: string;
+  role: string;
+  createdAt: string | Date;
+}): string {
+  const createdStr = data.createdAt instanceof Date ? data.createdAt.toISOString() : data.createdAt;
+  const payload = `${data.username}:${data.role}:${createdStr}`;
+  return sha256(payload);
+}
+
+/**
+ * Calculates a deterministic SHA-256 cryptographic hash for a candidate record.
+ * Format:
+ * SHA-256(name + ":" + position + ":" + (createdAt instanceof Date ? createdAt.toISOString() : createdAt))
+ */
+export function calculateCandidateHash(data: {
+  name: string;
+  position: string;
+  createdAt: string | Date;
+}): string {
+  const createdStr = data.createdAt instanceof Date ? data.createdAt.toISOString() : data.createdAt;
+  const payload = `${data.name}:${data.position}:${createdStr}`;
+  return sha256(payload);
+}
+
+/**
  * Verifies that a stored observation hash matches the recalculation from the observation data.
  */
 export function verifyObservationHash(

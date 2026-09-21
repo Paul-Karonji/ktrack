@@ -3,6 +3,8 @@ import {
   calculateObservationHash,
   calculateAuditHash,
   calculateStationHash,
+  calculateUserHash,
+  calculateCandidateHash,
   verifyObservationHash,
 } from './hasher';
 
@@ -147,6 +149,30 @@ describe('Cryptographic Hasher', () => {
         createdAt: new Date('2026-09-22T09:00:00.000Z'),
       });
       expect(hashWithUndefined).toBe('70f32fae9ff4c143a5694e158935d94aecfc6f70bc553b0a1dd42b8adfe9db06');
+    });
+  });
+
+  describe('calculateUserHash', () => {
+    it('should compute deterministic SHA-256 hash for user', () => {
+      const hash = calculateUserHash({
+        username: 'admin',
+        role: 'ADMIN',
+        createdAt: '2026-09-22T08:00:00.000Z',
+      });
+      expect(hash).toHaveLength(64);
+      expect(typeof hash).toBe('string');
+    });
+  });
+
+  describe('calculateCandidateHash', () => {
+    it('should compute deterministic SHA-256 hash for candidate', () => {
+      const hash = calculateCandidateHash({
+        name: 'Sarah Jenkins',
+        position: 'Presidential',
+        createdAt: '2026-09-22T08:00:00.000Z',
+      });
+      expect(hash).toHaveLength(64);
+      expect(typeof hash).toBe('string');
     });
   });
 
