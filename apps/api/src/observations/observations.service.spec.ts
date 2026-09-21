@@ -15,11 +15,13 @@ import { ObservationsController } from './observations.controller';
 import { ConflictsService } from '../conflicts/conflicts.service';
 import { PollingStationsService } from '../polling-stations/polling-stations.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { TalliesService } from '../tallies/tallies.service';
 
 describe('ObservationsService & Conflict Detection Engine', () => {
   let service: ObservationsService;
   let conflictsService: ConflictsService;
   let mockPollingStationsService: Partial<PollingStationsService>;
+  let mockTalliesService: Partial<TalliesService>;
   let mockPrisma: any;
 
   const mockObserverId = 'observer-user-001';
@@ -31,6 +33,10 @@ describe('ObservationsService & Conflict Detection Engine', () => {
 
     mockPollingStationsService = {
       isObserverAssignedToStation: vi.fn(),
+    };
+
+    mockTalliesService = {
+      emitTallyUpdate: vi.fn(),
     };
 
     mockPrisma = {
@@ -58,6 +64,7 @@ describe('ObservationsService & Conflict Detection Engine', () => {
       mockPrisma as unknown as PrismaService,
       mockPollingStationsService as unknown as PollingStationsService,
       conflictsService,
+      mockTalliesService as unknown as TalliesService,
     );
   });
 
@@ -154,6 +161,9 @@ describe('ObservationsService & Conflict Detection Engine', () => {
       expect(auditCall.targetId).toBe(result.submissionGroupId);
       expect(auditCall.targetTable).toBe('Observation');
       expect(auditCall.hash).toBeDefined();
+
+      // Verify SSE tally update emission
+      expect(mockTalliesService.emitTallyUpdate).toHaveBeenCalledWith('Presidential');
     });
   });
 

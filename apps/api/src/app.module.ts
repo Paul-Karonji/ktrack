@@ -4,6 +4,7 @@ import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './auth/auth.module';
 import { PollingStationsModule } from './polling-stations/polling-stations.module';
 import { ConflictsModule } from './conflicts/conflicts.module';
+import { TalliesModule } from './tallies/tallies.module';
 import { ObservationsModule } from './observations/observations.module';
 
 @Module({
@@ -13,6 +14,7 @@ import { ObservationsModule } from './observations/observations.module';
     AuthModule,
     PollingStationsModule,
     ConflictsModule,
+    TalliesModule,
     ObservationsModule,
   ],
 })

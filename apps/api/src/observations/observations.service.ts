@@ -15,6 +15,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { PollingStationsService } from '../polling-stations/polling-stations.service';
 import { ConflictsService } from '../conflicts/conflicts.service';
+import { TalliesService } from '../tallies/tallies.service';
 
 export interface CandidateSubmissionItem {
   candidateName: string;
@@ -47,6 +48,7 @@ export class ObservationsService {
     private readonly prisma: PrismaService,
     private readonly pollingStationsService: PollingStationsService,
     private readonly conflictsService: ConflictsService,
+    private readonly talliesService: TalliesService,
   ) {}
 
   /**
@@ -105,7 +107,7 @@ export class ObservationsService {
     }
 
     // Execute atomic transaction
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Confirm polling station exists and fetch metadata (registeredVoters)
       const station = await tx.pollingStation.findUnique({
         where: { id: pollingStationId },
@@ -251,6 +253,11 @@ export class ObservationsService {
         observations: createdObservations,
       };
     });
+
+    // Notify real-time tally engine of new submission for this position
+    this.talliesService.emitTallyUpdate(position);
+
+    return result;
   }
 
   /**
