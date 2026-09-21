@@ -10,3 +10,12 @@ export interface HealthCheckResponse {
   timestamp: string;
   version: string;
 }
+
+// Domain types & enums
+export * from './types/domain';
+
+// Zod schemas & inferred types
+export * from './schemas/observation.schema';
+
+// Cryptographic hash utilities
+export * from './crypto/hasher';
