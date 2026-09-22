@@ -12,6 +12,7 @@
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:e2e": "npx tsx scripts/test-e2e.ts",
     "clean": "turbo run clean"
   },
   "devDependencies": {

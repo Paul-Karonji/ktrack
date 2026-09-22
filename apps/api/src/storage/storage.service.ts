@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
@@ -34,7 +34,7 @@ export class StorageService {
   private readonly bucketName: string;
   private readonly publicUrl: string;
 
-  constructor(config?: StorageServiceConfig) {
+  constructor(@Optional() config?: StorageServiceConfig) {
     const accountId = config?.accountId || process.env.R2_ACCOUNT_ID || '';
     const accessKeyId = config?.accessKeyId || process.env.R2_ACCESS_KEY_ID || '';
     const secretAccessKey = config?.secretAccessKey || process.env.R2_SECRET_ACCESS_KEY || '';
