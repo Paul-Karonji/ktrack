@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Shield, Lock, User, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { Shield, Lock, User, AlertCircle, Loader2, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { apiClient } from '@/lib/api-client';
 
@@ -14,60 +14,93 @@ interface ObserverLoginResponse {
   role: string;
 }
 
+interface AdminLoginResponse {
+  adminId: string;
+  token: string;
+  username: string;
+  role: string;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login, isAuthenticated, role } = useAuth();
+
+  const roleParam = searchParams.get('role');
+  const [loginRole, setLoginRole] = useState<'OBSERVER' | 'ADMIN'>(
+    roleParam === 'admin' ? 'ADMIN' : 'OBSERVER'
+  );
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const redirectUrl = searchParams.get('redirect') || '/stations';
+  const redirectUrl =
+    searchParams.get('redirect') ||
+    (loginRole === 'ADMIN' ? '/admin/dashboard' : '/stations');
 
   // Redirect if already logged in
   useEffect(() => {
-    if (isAuthenticated && role === 'OBSERVER') {
-      router.push(redirectUrl);
+    if (isAuthenticated) {
+      if (role === 'ADMIN') {
+        router.push(searchParams.get('redirect') || '/admin/dashboard');
+      } else if (role === 'OBSERVER') {
+        router.push(searchParams.get('redirect') || '/stations');
+      }
     }
-  }, [isAuthenticated, role, router, redirectUrl]);
+  }, [isAuthenticated, role, router, searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
     const cleanUsername = username.trim();
-    if (cleanUsername.length < 3) {
-      setErrorMessage('Username must be at least 3 characters long.');
+    if (cleanUsername.length < 1) {
+      setErrorMessage('Username is required.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (password.length < 1) {
+      setErrorMessage('Password is required.');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      const response = await apiClient.post<ObserverLoginResponse>(
-        '/api/observers/login',
-        {
+      if (loginRole === 'ADMIN') {
+        const response = await apiClient.post<AdminLoginResponse>('/api/admin/login', {
           username: cleanUsername,
           password,
-        },
-      );
+        });
 
-      login(response.token, {
-        id: response.observerId,
-        username: response.username,
-        role: response.role,
-      });
+        login(response.token, {
+          id: response.adminId,
+          username: response.username,
+          role: response.role,
+        });
 
-      router.push(redirectUrl);
+        router.push(searchParams.get('redirect') || '/admin/dashboard');
+      } else {
+        const response = await apiClient.post<ObserverLoginResponse>(
+          '/api/observers/login',
+          {
+            username: cleanUsername,
+            password,
+          }
+        );
+
+        login(response.token, {
+          id: response.observerId,
+          username: response.username,
+          role: response.role,
+        });
+
+        router.push(searchParams.get('redirect') || '/stations');
+      }
     } catch (err: any) {
       setErrorMessage(
-        err?.message || 'Login failed. Please check your credentials and try again.',
+        err?.message || 'Authentication failed. Please check credentials and try again.'
       );
     } finally {
       setIsLoading(false);
@@ -78,16 +111,60 @@ function LoginForm() {
     <div className="min-h-[calc(100vh-140px)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-white">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-lg border border-blue-200">
-            <Shield className="w-8 h-8" />
+          <div
+            className={`p-2.5 rounded-lg border ${
+              loginRole === 'ADMIN'
+                ? 'bg-slate-900 text-white border-slate-700'
+                : 'bg-blue-50 text-blue-600 border-blue-200'
+            }`}
+          >
+            {loginRole === 'ADMIN' ? (
+              <ShieldAlert className="w-8 h-8" />
+            ) : (
+              <Shield className="w-8 h-8" />
+            )}
           </div>
         </div>
         <h1 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
-          Observer Access Portal
+          {loginRole === 'ADMIN' ? 'Administrator Console Access' : 'Observer Access Portal'}
         </h1>
         <p className="mt-1.5 text-center text-xs text-slate-500">
-          Sign in with your pseudonymous credentials to report polling station data.
+          {loginRole === 'ADMIN'
+            ? 'Sign in with administrative privileges to manage conflicts and audit tallies.'
+            : 'Sign in with your pseudonymous credentials to report polling station data.'}
         </p>
+
+        {/* Role Toggle Tabs */}
+        <div className="mt-4 flex rounded-lg p-1 bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => {
+              setLoginRole('OBSERVER');
+              setErrorMessage(null);
+            }}
+            className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${
+              loginRole === 'OBSERVER'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Observer Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLoginRole('ADMIN');
+              setErrorMessage(null);
+            }}
+            className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${
+              loginRole === 'ADMIN'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Administrator Console
+          </button>
+        </div>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
@@ -105,7 +182,7 @@ function LoginForm() {
                 htmlFor="username"
                 className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5"
               >
-                Observer Username / Codename
+                {loginRole === 'ADMIN' ? 'Admin Username' : 'Observer Username / Codename'}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -119,8 +196,8 @@ function LoginForm() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. obs-nairobi-042"
-                  className="block w-full pl-9 pr-3 py-2.5 min-h-[44px] text-sm text-slate-900 bg-white border border-slate-300 rounded-md placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                  placeholder={loginRole === 'ADMIN' ? 'admin' : 'obs-nairobi-042'}
+                  className="block w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent placeholder:text-slate-400 text-slate-900"
                 />
               </div>
             </div>
@@ -144,8 +221,8 @@ function LoginForm() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your observer password"
-                  className="block w-full pl-9 pr-3 py-2.5 min-h-[44px] text-sm text-slate-900 bg-white border border-slate-300 rounded-md placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                  placeholder="••••••••••••"
+                  className="block w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent placeholder:text-slate-400 text-slate-900"
                 />
               </div>
             </div>
@@ -153,7 +230,11 @@ function LoginForm() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 min-h-[44px] text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-md transition-colors disabled:opacity-60"
+              className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 min-h-[44px] text-sm font-semibold text-white rounded-md transition-colors disabled:opacity-60 ${
+                loginRole === 'ADMIN'
+                  ? 'bg-slate-900 hover:bg-slate-800 active:bg-slate-950'
+                  : 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800'
+              }`}
             >
               {isLoading ? (
                 <>
@@ -162,31 +243,37 @@ function LoginForm() {
                 </>
               ) : (
                 <>
-                  <span>Sign In as Observer</span>
+                  <span>
+                    {loginRole === 'ADMIN' ? 'Sign In as Administrator' : 'Sign In as Observer'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
 
-          {/* Anonymous Disclaimer */}
+          {/* Architecture Disclaimer */}
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
             <span className="font-semibold text-slate-800 block mb-0.5">
-              Pseudonymous Architecture
+              Cryptographic Access Control
             </span>
-            Observer accounts are pseudonymous. No personal identifiers or phone numbers are required or stored. Your identity is cryptographically hashed with SHA-256 for audit verifiability.
+            {loginRole === 'ADMIN'
+              ? 'Administrator sessions are signed with strict JWT roles and all actions write immutable SHA-256 audit log records.'
+              : 'Observer accounts are pseudonymous. No personal identifiers or phone numbers are required or stored. Your identity is cryptographically hashed with SHA-256 for audit verifiability.'}
           </div>
 
-          {/* Signup Link */}
-          <div className="pt-4 border-t border-slate-200 text-center text-xs text-slate-600">
-            Need an observer codename?{' '}
-            <Link
-              href="/signup"
-              className="font-semibold text-blue-600 hover:text-blue-800 underline transition-colors"
-            >
-              Register Anonymous Observer
-            </Link>
-          </div>
+          {/* Links */}
+          {loginRole === 'OBSERVER' && (
+            <div className="pt-4 border-t border-slate-200 text-center text-xs text-slate-600">
+              Need an observer codename?{' '}
+              <Link
+                href="/signup"
+                className="font-semibold text-blue-600 hover:text-blue-800 underline transition-colors"
+              >
+                Register Anonymous Observer
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>
