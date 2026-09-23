@@ -8,7 +8,13 @@
 
 Elections are the cornerstone of democratic governance, yet physical tally sheets from remote polling stations remain vulnerable to tampering, arithmetic discrepancies, and delayed reporting. 
 
-**VoteWatch** provides a secure, transparent, and mathematically verifiable pipeline for independent election observers. By combining **deterministic SHA-256 cryptographic hashing**, **database-level PostgreSQL immutability triggers**, **zero-egress Cloudflare R2 direct media uploads**, and **sub-second Server-Sent Events (SSE)**, VoteWatch guarantees that every observation submitted from the field is immutable, publicly auditable, and resilient to malicious interference.
+**VoteWatch** is an **independent parallel citizen observation and verification platform**. It is engineered to monitor, track, and cross-reference publicly posted polling station declaration forms (such as Kenya's **IEBC Form 34A**) in real time alongside official electoral proceedings.
+
+> [!IMPORTANT]
+> **Mission & Legal Scope Disclaimer**:
+> VoteWatch **is not** an electoral management body and **does not** replace official election authorities (such as the Independent Electoral and Boundaries Commission — **IEBC**). It does not administer elections or certify official results. Its exclusive role is **civic oversight, parallel vote tabulation (PVT), mathematical cross-validation, and cryptographic tamper detection**—allowing citizen observers and watchdog organizations to verify that recorded numbers match official public declarations.
+
+By combining **deterministic SHA-256 cryptographic hashing**, **database-level PostgreSQL immutability triggers**, **zero-egress Cloudflare R2 direct media uploads**, and **sub-second Server-Sent Events (SSE)**, VoteWatch guarantees that every observation submitted from the field is immutable, publicly auditable, and resilient to tampering.
 
 ---
 

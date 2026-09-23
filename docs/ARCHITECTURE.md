@@ -2,6 +2,8 @@
 
 VoteWatch is a decentralized, cryptographically verifiable, and tamper-evident election observation and real-time vote tallying platform.
 
+> **Operational Scope**: VoteWatch is designed for **parallel citizen observation and verification (PVT)**. It tracks and cross-references officially declared polling station tallies (such as IEBC Form 34A) as reported by accredited ground observers. It **does not** replace the official electoral commission, conduct ballot administration, or certify election winners.
+
 ---
 
 ## 1. High-Level Architecture
