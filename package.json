@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "Secure election observation and real-time vote tallying platform",
+  "license": "MIT",
+  "author": "Paul Karonji",
   "workspaces": [
     "apps/*",
     "packages/*"
