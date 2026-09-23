@@ -33,4 +33,8 @@ Thumbs.db
 !.vscode/settings.json
 .idea/
 
+# Agentic & Superpowers artifacts
 .superpowers/
+docs/superpowers/
+*.superpowers*
+*.superpowers

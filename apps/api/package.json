@@ -4,6 +4,7 @@
   "private": true,
   "description": "NestJS backend API for VoteWatch election observation platform",
   "scripts": {
+    "dev": "node dist/main.js",
     "build": "tsc",
     "start": "node dist/main.js",
     "test": "vitest run",
