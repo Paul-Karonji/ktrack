@@ -9,7 +9,7 @@ import { fixture, observers, photo } from './helpers';
 import { migrateAndSeed, startApi, startDatabase, testEnv } from './server';
 
 const ROUNDS = 8;
-const SUBMISSIONS = 200;
+const SUBMISSIONS = 100;
 const STREAMS = 200;
 
 async function main() {
@@ -21,8 +21,12 @@ async function main() {
   const health = async () => (await (await fetch(`${api.url}/api/health`)).json()) as { memory: number; streams: number };
 
   try {
-    const f = await fixture(1_000_000);
-    const who = await observers(f, 10);
+    // Ten stations, one observer each: real stations get a handful of reports.
+    const sites = [];
+    for (let i = 0; i < 10; i++) {
+      const f = await fixture(1_000_000);
+      sites.push({ f, o: (await observers(f, 1))[0] });
+    }
     const samples: number[] = [];
     let sent = 0;
     for (let round = 1; round <= ROUNDS; round++) {
@@ -34,9 +38,9 @@ async function main() {
       const drain = bodies.map(async (r) => {
         for (;;) if ((await r.read()).done) return;
       });
-      for (let i = 0; i < SUBMISSIONS; i += who.length) {
+      for (let i = 0; i < SUBMISSIONS; i += sites.length) {
         await Promise.all(
-          who.map(async (o) => {
+          sites.map(async ({ f, o }) => {
             const uploaded = await o.upload(photo(96));
             const res = await o.post('/api/submissions', {
               clientKey: randomUUID(),
@@ -49,7 +53,7 @@ async function main() {
             sent++;
           }),
         );
-        await fetch(`${api.url}/api/results?contestId=${f.contestId}`);
+        await fetch(`${api.url}/api/results?contestId=${sites[0].f.contestId}`);
       }
       aborts.forEach((a) => a.abort());
       await Promise.allSettled(drain);

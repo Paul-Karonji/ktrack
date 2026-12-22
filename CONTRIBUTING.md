@@ -12,81 +12,28 @@ VoteWatch is dedicated to providing a welcoming and harassment-free experience f
 
 ## Development Workflow
 
-### 1. Prerequisites
-- **Node.js**: `v20.x` or higher
-- **pnpm**: `v12.x` or higher ([installation guide](https://pnpm.io/installation))
-- **PostgreSQL**: `v15.x` or higher (local or managed, e.g., Supabase / Neon)
-- **Cloudflare R2**: Bucket and API tokens for media uploads
+### 1. Set up
+Follow the [README quick start](README.md#quick-start-development). Use Node.js 22+
+and pnpm 12.
 
-### 2. Fork and Clone
+### 2. Before opening a pull request
 ```bash
-git clone https://github.com/your-username/votewatch.git
-cd votewatch
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:e2e
+pnpm build
 ```
+Tests use a throwaway database; never point them at real data.
 
-### 3. Install Dependencies
-```bash
-pnpm install
-```
+## Rules that matter here
+- Counting changes need a test in `apps/api/test/integration`.
+- Every new route is private unless marked `@Public()`; public responses never
+  name observers.
+- Schema changes are Prisma migrations. New tables need row level security and,
+  if they are records, immutability triggers.
+- Never commit secrets, `.env` files or real observer data, including in tests.
 
-### 4. Setup Environment
-```bash
-cp .env.example .env
-# Edit .env with your PostgreSQL and Cloudflare R2 credentials
-```
-
-### 5. Initialize Database
-```bash
-pnpm --filter @votewatch/api run prisma:generate
-pnpm --filter @votewatch/api run prisma:push
-pnpm --filter @votewatch/api run prisma:seed
-```
-
-### 6. Run Development Servers
-```bash
-pnpm run dev
-```
-- Web Application: `http://localhost:3000`
-- API Gateway: `http://localhost:4000`
-
----
-
-## Design and Code Guidelines
-
-1. **Strict UI Accessibility and Contrast**:
-   - The user interface must maintain pure stark white (`#ffffff`) background surfaces.
-   - Strictly 100/100 WCAG AA contrast compliance across all text and UI elements.
-   - Zero emojis anywhere in the interface or production logs.
-   - Pure functional accents (Emerald green for verified, Crimson red for conflicts, Dark slate for text).
-
-2. **Cryptographic Integrity**:
-   - All changes affecting observation models or audit logging must update and preserve the SHA-256 deterministic hash calculations in `@votewatch/shared`.
-   - Never bypass PostgreSQL immutability triggers.
-
-3. **Testing**:
-   - All shared logic must have unit tests with Vitest:
-     ```bash
-     pnpm --filter @votewatch/shared run test
-     ```
-   - All API endpoints must pass Vitest tests:
-     ```bash
-     pnpm --filter @votewatch/api run test
-     ```
-   - Before submitting a pull request, run the end-to-end integration test:
-     ```bash
-     pnpm run test:e2e
-     ```
-
----
-
-## Pull Request Guidelines
-
-1. Create a feature branch: `git checkout -b feat/your-feature-name`
-2. Follow Conventional Commits:
-   - `feat:` new feature
-   - `fix:` bug fix
-   - `test:` adding or updating tests
-   - `docs:` documentation updates
-   - `refactor:` code refactoring
-3. Ensure all tests pass and code builds cleanly (`pnpm run build`).
-4. Submit your pull request with a clear description of the problem and proposed solution.
+## Commits
+Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`,
+`test:`, `docs:`, `refactor:`, `chore:`.

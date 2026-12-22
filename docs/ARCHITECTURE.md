@@ -1,181 +1,94 @@
-# VoteWatch System Architecture & Technical Specification
+# VoteWatch architecture
 
-VoteWatch is a decentralized, cryptographically verifiable, and tamper-evident election observation and real-time vote tallying platform.
+VoteWatch is a citizen parallel tally. It is not an official election system.
 
-> **Operational Scope**: VoteWatch is designed for **parallel citizen observation and verification (PVT)**. It tracks and cross-references officially declared polling station tallies (such as IEBC Form 34A) as reported by accredited ground observers. It **does not** replace the official electoral commission, conduct ballot administration, or certify election winners.
-
----
-
-## 1. High-Level Architecture
-
-The platform is designed around three core principles:
-1. **Cryptographic Verifiability**: SHA-256 fingerprinting for every observer identity, polling station, and ballot observation.
-2. **Database-Level Immutability**: PostgreSQL triggers strictly block modifications or deletions of vote counts, candidate names, or timestamps.
-3. **Decentralized Direct Storage**: Physical evidence photos (Form 34A tally sheets) are uploaded directly from client browsers to Cloudflare R2 via presigned S3 URLs, eliminating server bandwidth bottlenecks and egress fees.
-
+## Shape
 ```
-┌────────────────────────────────────────────────────────┐
-│                   Next.js 15 Web App                   │
-│   (Observer Field Portal & Admin Conflict Console)     │
-└──────────┬─────────────────────────────▲───────────────┘
-           │                             │
-           │ 1. Request Presigned URL    │ 6. Real-Time SSE Updates
-           │ 3. Submit Observation       │    (Tallies & Conflicts)
-           ▼                             │
-┌────────────────────────────────────────┴───────────────┐
-│                   NestJS API Gateway                   │
-│  - Authentication & RBAC (JWT / Bcrypt)                │
-│  - Deterministic SHA-256 Hashing Engine                │
-│  - Automated Conflict Detection Engine                 │
-│  - Server-Sent Events (SSE) Broadcast Hub              │
-└──────────┬─────────────────────────────┬───────────────┘
-           │                             │
- 2. Direct │                             │ 4. Read / Write
-    Upload │                             ▼
-           │                 ┌───────────────────────┐
-           ▼                 │  PostgreSQL Database  │
-┌──────────────────────┐     │  - Prisma ORM         │
-│  Cloudflare R2 (S3)  │     │  - Immutability       │
-│  - Zero-Egress Media │     │    Triggers           │
-│  - Form 34A Photos   │     │  - Hashed Audit Logs  │
-└──────────────────────┘     └───────────────────────┘
+Browser ── HTTPS ──> Next.js (apps/web) ── /api/* proxy ──> NestJS (apps/api) ──> PostgreSQL
+   │                                                              │
+   └── public photo URLs <──────────── Cloudflare R2 <────────────┘
 ```
+The browser talks to one origin, so session cookies stay same-site. Photos are
+uploaded **to the API**, which decodes and re-encodes them (dropping camera
+metadata), hashes the stored bytes and writes them once (`If-None-Match: *`).
+No client ever holds a URL that can write to storage.
 
----
+## Data
+| Table | Holds |
+|---|---|
+| `User` | Pseudonymous accounts, role, approval status, lock state |
+| `PollingStation`, `Assignment` | Stations; who may report from where (approved) |
+| `Contest`, `Candidate` | The ballot, managed by coordinators |
+| `Photo` | Storage key and SHA-256 of the stored bytes |
+| `Submission`, `VoteEntry` | One ballot report and its figures; status and review |
+| `Conflict`, `ConflictMember` | Disagreements and how they ended |
+| `AuditLog` | Hash-chained history |
 
-## 2. Monorepo Structure
+## Counting (`apps/api/src/rules.ts`)
+Every change to a station and contest runs in one transaction holding a
+PostgreSQL advisory lock for that pair, so simultaneous reports are always
+compared. Then:
 
-```
-votewatch/
-├── apps/
-│   ├── web/                     # Next.js 15 App Router Frontend
-│   │   ├── app/
-│   │   │   ├── (auth)/          # /login, /signup (pseudonymous observer authentication)
-│   │   │   ├── (observer)/      # /stations, /submit, /my-submissions, /tallies
-│   │   │   ├── (admin)/         # /admin/dashboard, /admin/conflicts, /admin/tallies, /admin/audit-logs
-│   │   │   └── api/sse/         # SSE client consumer route
-│   │   ├── components/          # Reusable components (Tailwind CSS, high-contrast UI)
-│   │   └── lib/                 # TanStack Query, R2 direct upload client, API client
-│   │
-│   └── api/                     # NestJS Backend API
-│       ├── src/
-│       │   ├── auth/            # Observer & Admin JWT authentication, bcrypt
-│       │   ├── polling-stations/# Station registry & assignment verification
-│       │   ├── observations/    # Observation ingestion, hashing & verification
-│       │   ├── conflicts/       # Automated conflict detection engine
-│       │   ├── tallies/         # Real-time tally aggregation & SSE broadcaster
-│       │   ├── storage/         # Cloudflare R2 S3 SDK presigned URL provider
-│       │   ├── audit/           # Immutable audit logging service
-│       │   └── prisma/          # Prisma schema, migrations & SQL triggers
-│
-├── packages/
-│   └── shared/                  # Shared TypeScript types, Zod schemas, crypto utilities
-│       ├── src/
-│       │   ├── types/           # Domain models, Enums, DTO interfaces
-│       │   ├── schemas/         # Runtime validation schemas (Zod)
-│       │   └── crypto/          # SHA-256 deterministic hash generators
-│
-└── scripts/
-    └── test-e2e.ts              # Automated 11-step end-to-end lifecycle verification suite
-```
+1. Active reports are `VALID` or `CONFLICT`, excluding unreviewed reports of
+   suspended observers.
+2. If a coordinator has accepted a report, unreviewed reports that differ become
+   `CONFLICT`; the accepted one is still counted.
+3. Otherwise all active reports must list the same candidates with the same
+   figures, or all become `CONFLICT` and the station is not counted.
+4. `SUSPICIOUS` (second report without "Correct", or after a rejection),
+   `INVALID` (over registered voters, or rejected) and `SUPERSEDED` (corrected)
+   are ignored.
 
----
+Lists only differ when the ballot changed between reports, since each report must
+cover the current ballot.
 
-## 3. Cryptographic Verifiability Triad
+A client-chosen `clientKey` makes retries safe: the same key returns the same
+record.
 
-Every entity in VoteWatch carries a deterministic SHA-256 cryptographic fingerprint calculated by `@votewatch/shared`:
+## Hashes
+`hash = SHA-256(canonical JSON)` where canonical JSON sorts object keys.
 
-### 3.1 Observer Identity Hash
-Observers are pseudonymous. No Personally Identifiable Information (PII) is stored:
-$$\text{hash} = \text{SHA-256}(\text{id} + \text{":"} + \text{username} + \text{":"} + \text{role} + \text{":"} + \text{createdAt.toISOString()})$$
+- Report: observer, station, contest, photo SHA-256, corrected report, time, and
+  the sorted figures.
+- Audit entry: previous entry's hash, actor, action, target, details, time.
+  `GET /api/admin/audit/verify` walks the chain. Removing entries from the end is
+  only detectable against a previously recorded head hash.
 
-### 3.2 Polling Station Hash
-$$\text{hash} = \text{SHA-256}(\text{id} + \text{":"} + \text{name} + \text{":"} + (\text{county} \parallel \text{""}) + \text{":"} + (\text{ward} \parallel \text{""}) + \text{":"} + \text{createdAt.toISOString()})$$
+Migration `0002_guards` adds triggers that reject updates and deletes, and enables
+row level security with no policies so a database provider's public API cannot
+read or write any table. **New tables need the same treatment in their migration.**
 
-### 3.3 Observation & Ballot Hash
-Each recorded candidate tally links to the station, observer, physical photo URL, and exact timestamp:
-$$\text{hash} = \text{SHA-256}(\text{observerId} + \text{":"} + \text{pollingStationId} + \text{":"} + \text{position} + \text{":"} + \text{candidateName} + \text{":"} + \text{votes} + \text{":"} + \text{photoUrl} + \text{":"} + \text{createdAt.toISOString()})$$
+## Sessions and access
+- JWT in an `HttpOnly`, `SameSite=Strict` cookie (8 h). The user is re-read on
+  every request, so suspension, sign-out and password reset apply immediately.
+- Unsafe requests need the matching `X-CSRF-Token`; foreign origins are refused.
+- Routes require a session unless explicitly public. Public responses never name
+  observers, and rejected or duplicate reports are not published.
+- Sign-in locks a username per address after 5 failures for 15 minutes, and the
+  account after 50 from anywhere (devices that signed in before are exempt).
+- There is no email, so a coordinator issues a one-time password for resets.
 
-### 3.4 Audit Trail Hash
-Administrative actions and status modifications create chained audit records:
-$$\text{hash} = \text{SHA-256}(\text{actorId} + \text{":"} + \text{actionType} + \text{":"} + \text{targetId} + \text{":"} + \text{timestamp.toISOString()} + \text{":"} + \text{JSON.stringify(details)})$$
+## Live updates
+`GET /api/tallies/stream` (server-sent events) says only *that* something changed;
+clients then refetch. Events are held in memory, so run a single API instance.
 
-The `/api/system/verify-hash` endpoint allows any independent auditor to verify the mathematical validity of any stored record.
+## API
+| Area | Routes |
+|---|---|
+| Account | `POST /api/auth/{signup,login,logout,password}`, `GET /api/auth/me` |
+| Observer | `GET,POST /api/me/assignments`, `GET /api/me/submissions`, `POST /api/photos`, `POST /api/submissions` |
+| Public | `GET /api/{health,contests,stations,results,results/stations,results/stations/:id,submissions/:id/verify,tallies/stream}` |
+| Coordinator | `/api/admin/{summary,observers,assignments,stations,contests,candidates,submissions,conflicts,audit,audit/verify}` |
 
----
+## Offline behaviour
+The report screen saves every keystroke and the photo in the browser (IndexedDB)
+and resends queued reports while the app is open. There is no service worker: the
+app itself cannot be opened without a connection, and nothing is sent while it is
+closed.
 
-## 4. Database-Level Immutability Enforcement
-
-To defend against rogue administrators, SQL injection attacks, or compromised application credentials, vote records cannot be updated or deleted in the database.
-
-A native PostgreSQL trigger enforces this rule at the database engine level:
-
-```sql
-CREATE OR REPLACE FUNCTION enforce_observation_immutability()
-RETURNS TRIGGER AS $$
-BEGIN
-  IF TG_OP = 'UPDATE' THEN
-    -- Block modifications to core election data
-    IF NEW.votes <> OLD.votes OR
-       NEW.candidate_name <> OLD.candidate_name OR
-       NEW.position <> OLD.position OR
-       NEW.polling_station_id <> OLD.polling_station_id OR
-       NEW.observer_id <> OLD.observer_id OR
-       NEW.photo_url <> OLD.photo_url OR
-       NEW.hash <> OLD.hash OR
-       NEW.created_at <> OLD.created_at THEN
-      RAISE EXCEPTION 'Observation records are immutable. Core vote counts and candidates cannot be modified.';
-    END IF;
-  ELSIF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'Observations cannot be deleted. All submissions must remain in the public audit record.';
-  END IF;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_protect_observation
-BEFORE UPDATE OR DELETE ON "Observation"
-FOR EACH ROW EXECUTE FUNCTION enforce_observation_immutability();
-```
-
----
-
-## 5. Automated Conflict Detection Engine
-
-When an observation is ingested, it is evaluated within an atomic database transaction:
-
-```
-                      New Observation Submitted
-                                 │
-                                 ▼
-                     Does another submission exist
-                     for the same station, position,
-                            and candidate?
-                                 │
-                 ┌───────────────┴───────────────┐
-                 │ YES                           │ NO
-                 ▼                               ▼
-      Do vote counts match?                Status = VALID
-                 │                         (Included in Tallies)
-        ┌────────┴────────┐
-        │ YES             │ NO
-        ▼                 ▼
-   Status = VALID    Status = CONFLICT
-                     - Both observations marked CONFLICT
-                     - Pair logged in Conflict table
-                     - Both excluded from official tallies
-                     - Real-time alert dispatched to Admin
-```
-
-### Conflict Rules:
-1. **Duplicate Observation**: Same observer submits duplicate data for the same candidate $\rightarrow$ marked `SUSPICIOUS`.
-2. **Vote Count Variance**: Multiple observers report different vote numbers for the same candidate at the same station $\rightarrow$ both marked `CONFLICT`.
-3. **Registration Sanity Check**: Total votes exceed `registeredVoters` for that station or `votes < 0` $\rightarrow$ marked `INVALID`.
-4. **Candidate Mismatch**: Different candidate lists reported for the same position $\rightarrow$ marked `CONFLICT`.
-
----
-
-## 6. Real-Time Tallies & SSE Streaming
-
-- **Official Tally Rule**: Only observations with status `VALID` are aggregated into official tallies. Discrepant (`CONFLICT`), suspicious, or invalid observations are automatically quarantined.
-- **Server-Sent Events (`/api/tallies/stream`)**: When an observation is saved or an admin resolves a conflict, an event is broadcast to all active observers and the public dashboard, triggering instant re-aggregation without polling.
+## Known limits
+- A single dissenting report removes a station from the count until reviewed.
+- Results are recomputed from all counted reports (cached briefly); very large
+  elections would need stored per-station tallies.
+- A re-taken or re-saved copy of another observer's photo is not detected.
+- The database role that runs the API also owns the tables.
