@@ -8,6 +8,20 @@ import path from 'node:path';
 
 export const apiDir = path.resolve(__dirname, '..');
 
+/**
+ * Photo folders for every test server go under one directory per run, which
+ * stopping the database removes. Test workers inherit it from the environment.
+ */
+function runDir(): string {
+  process.env.VOTEWATCH_TEST_DIR ??= mkdtempSync(path.join(os.tmpdir(), 'vw-run-'));
+  return process.env.VOTEWATCH_TEST_DIR;
+}
+
+function removeRunDir(): void {
+  if (process.env.VOTEWATCH_TEST_DIR) rmSync(process.env.VOTEWATCH_TEST_DIR, { recursive: true, force: true });
+  delete process.env.VOTEWATCH_TEST_DIR;
+}
+
 export function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const server = net.createServer().listen(0, () => {
@@ -33,8 +47,10 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
     if (!['localhost', '127.0.0.1', 'postgres'].includes(host)) {
       throw new Error(`TEST_DATABASE_URL must be a local throwaway database, not ${host}`);
     }
-    return { url: external, stop: async () => {} };
+    runDir();
+    return { url: external, stop: async () => removeRunDir() };
   }
+  runDir();
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   keepFailureExitCode();
   const dir = mkdtempSync(path.join(os.tmpdir(), 'vw-pg-'));
@@ -56,6 +72,7 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
     stop: async () => {
       await pg.stop();
       rmSync(dir, { recursive: true, force: true });
+      removeRunDir();
     },
   };
 }
@@ -68,7 +85,7 @@ export function testEnv(databaseUrl: string): NodeJS.ProcessEnv {
     DATABASE_URL: databaseUrl,
     JWT_SECRET: randomBytes(32).toString('hex'),
     STORAGE_DRIVER: 'local',
-    LOCAL_STORAGE_DIR: mkdtempSync(path.join(os.tmpdir(), 'vw-photos-')),
+    LOCAL_STORAGE_DIR: mkdtempSync(path.join(runDir(), 'photos-')),
     ADMIN_USERNAME: 'admin',
     ADMIN_PASSWORD: 'test-admin-password-1',
     WEB_ORIGIN: 'http://localhost:3000',
