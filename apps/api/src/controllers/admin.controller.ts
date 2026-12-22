@@ -377,6 +377,17 @@ export class AdminController {
         throw new ConflictException('This report was replaced by a correction');
       }
       if (body.status === 'VALID') {
+        // A report that was corrected cannot count beside its correction.
+        const replacedByLive = group.some((s) => {
+          if (s.status !== 'VALID' && s.status !== 'CONFLICT') return false;
+          const seen = new Set<string>();
+          for (let at = s.correctsId; at && !seen.has(at); at = group.find((g) => g.id === at)?.correctsId ?? null) {
+            if (at === id) return true;
+            seen.add(at);
+          }
+          return false;
+        });
+        if (replacedByLive) throw new ConflictException('A correction of this report is counted. Reject that first');
         const other = group.find((s) => s.id !== id && s.reviewedAt && s.status === 'VALID');
         if (other && fingerprint(other) !== fingerprint(current)) {
           throw new ConflictException('Different figures are already approved here. Reject them first');

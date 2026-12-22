@@ -66,6 +66,17 @@ describe('conflict resolution', () => {
     expect((await results(f)).total).toBe(3);
   });
 
+  it('does not let a replaced report be re-accepted while its correction counts', async () => {
+    const f = await fixture();
+    const [a] = await observers(f, 1);
+    const first = (await submit(f, a, [1])).data;
+    await submit(f, a, [2], { correctsId: first.id });
+    const review = (status: string) => f.admin.patch(`/api/admin/submissions/${first.id}/review`, { status, comment: 'Takedown' });
+    expect((await review('INVALID')).status).toBe(200);
+    expect((await review('VALID')).status).toBe(409);
+    expect((await results(f)).total).toBe(2);
+  });
+
   it('can reject every report', async () => {
     const { f } = await disputed();
     await resolve(f, null, 'Photos unreadable');

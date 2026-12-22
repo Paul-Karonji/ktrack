@@ -360,6 +360,28 @@ describe('rate limits and configuration', () => {
     }
   });
 
+  it('refuses a malformed sign-in body without a server error', async () => {
+    for (const username of [{ toString: 1 }, ['a'], 42]) {
+      expect((await new Client().post('/api/auth/login', { username, password: 'x' })).status).toBe(400);
+    }
+  });
+
+  it('limits password changes from one address across accounts', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), LOGINS_PER_ADDRESS_PER_MINUTE: '3' });
+    try {
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        const client = new Client(api.url);
+        await client.post('/api/auth/signup', { username: `pw_${Date.now()}_${i}`, password: PASSWORD });
+        const body = { currentPassword: 'wrong-password', newPassword: 'another-long-password' };
+        seen.push((await client.post('/api/auth/password', body)).status);
+      }
+      expect(seen).toEqual([403, 403, 403, 429]);
+    } finally {
+      api.process.kill();
+    }
+  });
+
   it('limits sign-up however the address is capitalised', async () => {
     const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
     try {

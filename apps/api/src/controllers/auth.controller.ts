@@ -143,8 +143,13 @@ export class AuthController {
   async changePassword(
     @CurrentUser() user: SessionUser,
     @Body(new ZodPipe(ChangePasswordSchema)) body: z.output<typeof ChangePasswordSchema>,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
+    // Each try costs a password hash, so many accounts cannot multiply them.
+    if (!this.gate.enterAddress(`password:${req.ip ?? ''}`, config.LOGINS_PER_ADDRESS_PER_MINUTE)) {
+      throw new HttpException('Too many attempts from your network. Wait a minute', 429);
+    }
     const current = await this.db.user.findUniqueOrThrow({ where: { id: user.id } });
     if (!(await bcrypt.compare(body.currentPassword, current.passwordHash))) {
       throw new ForbiddenException('Your current password is wrong');

@@ -167,6 +167,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
       if (sentKey !== key) return;
       setBusy(false);
       if (result.state === 'sent') {
+        setUnsaved(false);
         setOutcome({ report: result.report });
         setDraft(freshRef.current());
         void client.invalidateQueries({ queryKey: ['mine'] });

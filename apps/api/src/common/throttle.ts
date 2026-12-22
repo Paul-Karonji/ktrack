@@ -19,7 +19,11 @@ export class AccountThrottlerGuard extends ThrottlerGuard {
     const route = (req.route as { path?: string } | undefined)?.path ?? '';
     if (route.endsWith('/auth/signup')) return String(req.ip);
     // Normalised as the schema does, so spacing cannot open a new bucket.
-    if (route.endsWith('/auth/login')) return `${req.ip}|${String(req.body?.username ?? '').trim().toLowerCase().slice(0, 50)}`;
+    if (route.endsWith('/auth/login')) {
+      // Runs before validation, so the body may be anything.
+      const username: unknown = req.body?.username;
+      return `${req.ip}|${typeof username === 'string' ? username.trim().toLowerCase().slice(0, 50) : ''}`;
+    }
     const token: string | undefined = req.cookies?.[SESSION_COOKIE];
     if (token) {
       try {

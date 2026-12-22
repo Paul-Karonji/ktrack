@@ -97,5 +97,3 @@ closed.
   elections would need stored per-station tallies.
 - A re-taken or re-saved copy of another observer's photo is not detected.
 - The database role that runs the API also owns the tables.
-- Password change is limited per account only, so many accounts together could
-  add noticeable password-hashing load.
