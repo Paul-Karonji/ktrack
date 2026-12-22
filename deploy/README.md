@@ -18,10 +18,19 @@ treat them as a starting point and test them before relying on them.
 The API refuses to start in production without HTTPS origin and R2.
 
 ## Client addresses and rate limits
-Rate limits are per client address. The API only sees real addresses if every
-hop in front of it is trusted: set `TRUST_PROXY` to the number of proxies
-(for example 1 for the web service alone, 2 with a load balancer before it).
-If the API is ever exposed directly, set it to 0, or clients can fake their address.
+**Do this before going live.** The web service's proxy passes a visitor's own
+`X-Forwarded-For` header through unchanged. So:
+
+- Put an edge proxy or load balancer in front of the web service that
+  **overwrites** `X-Forwarded-For` with the real client address (not one that
+  appends to it), and set `TRUST_PROXY=1` on the API.
+- Without such a proxy, leave `TRUST_PROXY=0`. Anything else lets clients fake
+  their address and avoid the limits. With 0, everyone who is signed out shares
+  one address: signed-in users still get their own allowance, but one person can
+  use up the shared sign-up, sign-in and public-page limits.
+
+Check it: send a request with a made-up `X-Forwarded-For` and confirm the limits
+still count it against your real address.
 
 ## Release steps
 1. Back up the database.

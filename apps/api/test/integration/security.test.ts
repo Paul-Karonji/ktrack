@@ -131,6 +131,16 @@ describe('passwords', () => {
     }
   }, 120_000);
 
+  it('lets a known device in while a stranger shares its address', async () => {
+    const owner = await signup();
+    const phone = new Client();
+    expect((await phone.login(owner.username, PASSWORD)).status).toBe(200);
+    // Default settings: every request appears to come from the same proxy.
+    for (let i = 0; i < 6; i++) await new Client().login(owner.username, 'wrong-password');
+    expect((await new Client().login(owner.username, PASSWORD)).status).toBe(429);
+    expect((await phone.login(owner.username, PASSWORD)).status).toBe(200);
+  });
+
   it('resets through a one-time password that must be changed', async () => {
     const boss = await admin();
     const who = await signup();

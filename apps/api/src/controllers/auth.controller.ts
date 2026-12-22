@@ -71,21 +71,21 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
-    const address = req.ip ?? '';
-    const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
-    if (!this.gate.enter(body.username, address)) throw locked();
-    const refused = () =>
-      this.gate.isExhausted(body.username, address) ? locked() : new UnauthorizedException('Wrong username or password');
-
     const found = await this.db.user.findUnique({ where: { username: body.username } });
+    // A device that signed in before has its own allowance, so a stranger who
+    // shares its address cannot lock the account holder out.
+    const known = !!found && this.sessions.knownDevice(req, found.id);
+    const source = known ? 'known-device' : (req.ip ?? '');
+    const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
+    if (!this.gate.enter(body.username, source)) throw locked();
+    const refused = () =>
+      this.gate.isExhausted(body.username, source) ? locked() : new UnauthorizedException('Wrong username or password');
+
     if (!found) {
       await bcrypt.compare(body.password, DUMMY_HASH);
       throw refused();
     }
-    // A second, much higher limit stops guessing spread over many addresses. A
-    // device that has signed in before is exempt, so nobody can be locked out
-    // of their own phone by a stranger.
-    const known = this.sessions.knownDevice(req, found.id);
+    // A second, much higher limit stops guessing spread over many addresses.
     if (!known && found.lockedUntil && found.lockedUntil > new Date()) throw locked();
 
     if (!(await bcrypt.compare(body.password, found.passwordHash))) {
