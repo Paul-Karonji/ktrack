@@ -17,6 +17,15 @@ export function freePort(): Promise<number> {
   });
 }
 
+/**
+ * embedded-postgres installs a shutdown hook that calls process.exit(0), which
+ * would report a failed test run as a success. Never let an exit lower the code.
+ */
+function keepFailureExitCode(): void {
+  const exit = process.exit.bind(process);
+  process.exit = ((code?: number) => exit(process.exitCode || code)) as typeof process.exit;
+}
+
 export async function startDatabase(): Promise<{ url: string; stop: () => Promise<void> }> {
   const external = process.env.TEST_DATABASE_URL;
   if (external) {
@@ -27,6 +36,7 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
     return { url: external, stop: async () => {} };
   }
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
+  keepFailureExitCode();
   const dir = mkdtempSync(path.join(os.tmpdir(), 'vw-pg-'));
   const port = await freePort();
   const pg = new EmbeddedPostgres({
