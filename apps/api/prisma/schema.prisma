@@ -12,26 +12,37 @@ enum Role {
   ADMIN
 }
 
-enum ObservationStatus {
+enum AccountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum SubmissionStatus {
   VALID
+  CONFLICT
   SUSPICIOUS
   INVALID
-  CONFLICT
+  SUPERSEDED
 }
 
 model User {
-  id           String   @id @default(uuid())
-  username     String   @unique
-  passwordHash String
-  role         Role     @default(OBSERVER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  hash         String
+  id                 String        @id @default(uuid())
+  username           String        @unique
+  passwordHash       String
+  role               Role          @default(OBSERVER)
+  status             AccountStatus @default(PENDING)
+  mustChangePassword Boolean       @default(false)
+  failedLogins       Int           @default(0)
+  lockedUntil        DateTime?
+  /// Bumped to sign out every existing session.
+  tokenVersion       Int           @default(0)
+  createdAt          DateTime      @default(now())
 
-  createdStations  PollingStation[]         @relation("StationCreator")
-  assignedStations ObserverPollingStation[]
-  observations     Observation[]
-  auditLogs        AuditLog[]
+  assignments Assignment[] @relation("ObserverAssignments")
+  submissions Submission[] @relation("Submitter")
+  photos      Photo[]
 }
 
 model PollingStation {
@@ -39,83 +50,145 @@ model PollingStation {
   name             String   @unique
   county           String?
   ward             String?
-  registeredVoters Int?     // Upper limit threshold for vote sanity check
+  registeredVoters Int?
+  active           Boolean  @default(true)
   createdById      String
-  createdBy        User     @relation("StationCreator", fields: [createdById], references: [id])
   createdAt        DateTime @default(now())
-  hash             String
 
-  observers        ObserverPollingStation[]
-  observations     Observation[]
+  assignments Assignment[]
+  submissions Submission[]
+  conflicts   Conflict[]
 }
 
-model ObserverPollingStation {
-  id               String   @id @default(uuid())
+model Assignment {
+  id               String        @id @default(uuid())
   observerId       String
   pollingStationId String
-  assignedAt       DateTime @default(now())
-  hash             String
+  status           AccountStatus @default(PENDING)
+  createdAt        DateTime      @default(now())
+  decidedById      String?
+  decidedAt        DateTime?
 
-  observer         User           @relation(fields: [observerId], references: [id])
-  pollingStation   PollingStation @relation(fields: [pollingStationId], references: [id])
+  observer       User           @relation("ObserverAssignments", fields: [observerId], references: [id])
+  pollingStation PollingStation @relation(fields: [pollingStationId], references: [id])
 
   @@unique([observerId, pollingStationId])
+  @@index([status])
+}
+
+model Contest {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  candidates  Candidate[]
+  submissions Submission[]
+  conflicts   Conflict[]
 }
 
 model Candidate {
   id        String   @id @default(uuid())
+  contestId String
   name      String
-  position  String   // e.g., "Presidential", "Governor", "MP", "MCA"
+  active    Boolean  @default(true)
   createdAt DateTime @default(now())
-  hash      String
 
-  @@unique([name, position])
+  contest Contest     @relation(fields: [contestId], references: [id])
+  entries VoteEntry[]
+
+  @@unique([contestId, name])
 }
 
-model Observation {
-  id                String            @id @default(uuid())
-  submissionGroupId String            // Groups all candidate counts from a single ballot submission
-  observerId        String
-  pollingStationId  String
-  position          String
-  candidateName     String
-  votes             Int               // Must be >= 0
-  photoUrl          String            // Cloudflare R2 public URL
-  status            ObservationStatus @default(VALID)
-  createdAt         DateTime          @default(now())
-  hash              String            // Cryptographic SHA-256 fingerprint
+model Photo {
+  id         String   @id @default(uuid())
+  uploaderId String
+  key        String   @unique
+  sha256     String
+  size       Int
+  mime       String
+  createdAt  DateTime @default(now())
 
-  observer          User           @relation(fields: [observerId], references: [id])
-  pollingStation    PollingStation @relation(fields: [pollingStationId], references: [id])
+  uploader    User         @relation(fields: [uploaderId], references: [id])
+  submissions Submission[]
+}
 
-  primaryConflicts   Conflict[] @relation("Obs1")
-  secondaryConflicts Conflict[] @relation("Obs2")
+model Submission {
+  id               String           @id @default(uuid())
+  clientKey        String
+  observerId       String
+  pollingStationId String
+  contestId        String
+  photoId          String
+  correctsId       String?
+  status           SubmissionStatus
+  statusReason     String?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  reviewComment    String?
+  createdAt        DateTime         @default(now())
+  hash             String
 
-  @@index([pollingStationId, position, candidateName])
-  @@index([status])
+  observer       User           @relation("Submitter", fields: [observerId], references: [id])
+  pollingStation PollingStation @relation(fields: [pollingStationId], references: [id])
+  contest        Contest        @relation(fields: [contestId], references: [id])
+  photo          Photo          @relation(fields: [photoId], references: [id])
+  entries        VoteEntry[]
+  conflicts      ConflictMember[]
+
+  @@unique([observerId, clientKey])
+  @@index([pollingStationId, contestId])
+  @@index([contestId, status])
+  @@index([createdAt])
+}
+
+model VoteEntry {
+  submissionId String
+  candidateId  String
+  votes        Int
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  candidate  Candidate  @relation(fields: [candidateId], references: [id])
+
+  @@id([submissionId, candidateId])
 }
 
 model Conflict {
-  id             String   @id @default(uuid())
-  observationId1 String
-  observationId2 String
-  reason         String   // "Different vote counts", "Duplicate submission", "Voter threshold exceeded"
-  createdAt      DateTime @default(now())
-  hash           String
+  id               String    @id @default(uuid())
+  pollingStationId String
+  contestId        String
+  reason           String
+  createdAt        DateTime  @default(now())
+  resolvedAt       DateTime?
+  resolvedById     String?
+  resolution       String?
 
-  observation1   Observation @relation("Obs1", fields: [observationId1], references: [id])
-  observation2   Observation @relation("Obs2", fields: [observationId2], references: [id])
+  pollingStation PollingStation   @relation(fields: [pollingStationId], references: [id])
+  contest        Contest          @relation(fields: [contestId], references: [id])
+  members        ConflictMember[]
+
+  @@index([resolvedAt])
 }
 
-model AuditLog {
-  id          String   @id @default(uuid())
-  actorId     String
-  actionType  String   // "SUBMISSION", "FLAG_STATUS", "CONFLICT_DETECTED", "TALLY_EXPORT"
-  targetId    String
-  targetTable String
-  details     Json?
-  timestamp   DateTime @default(now())
-  hash        String
+model ConflictMember {
+  conflictId   String
+  submissionId String
 
-  actor       User     @relation(fields: [actorId], references: [id])
+  conflict   Conflict   @relation(fields: [conflictId], references: [id])
+  submission Submission @relation(fields: [submissionId], references: [id])
+
+  @@id([conflictId, submissionId])
+}
+
+/// Append-only hash chain. No foreign keys so that nothing can cascade into it.
+model AuditLog {
+  seq        Int      @id @default(autoincrement())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  details    Json
+  createdAt  DateTime
+  prevHash   String
+  hash       String   @unique
 }

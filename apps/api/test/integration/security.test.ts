@@ -1,0 +1,253 @@
+import { PrismaClient } from '@prisma/client';
+import { createHmac } from 'node:crypto';
+import { readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { PASSWORD, Client, admin, body, fixture, jpeg, observer, observers, signup, submit } from '../helpers';
+import { startApi, testEnv } from '../server';
+
+const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DB_URL! } } });
+afterAll(() => db.$disconnect());
+
+function token(payload: object, secret: string) {
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const data = `${part({ alg: 'HS256', typ: 'JWT' })}.${part(payload)}`;
+  return `${data}.${createHmac('sha256', secret).update(data).digest('base64url')}`;
+}
+const withCookie = (value: string) => {
+  const client = new Client();
+  client.cookies.set('vw_session', value);
+  return client;
+};
+
+describe('access control', () => {
+  it('requires approval of the account and of the station', async () => {
+    const f = await fixture();
+    const who = await signup();
+    expect((await who.upload()).status).toBe(403);
+    const request = await who.post('/api/me/assignments', { pollingStationId: f.stationId });
+    expect(request.data.status).toBe('PENDING');
+    await f.admin.patch(`/api/admin/observers/${who.id}/status`, { status: 'APPROVED' });
+    expect((await submit(f, who, [1])).status).toBe(403);
+    await f.admin.patch(`/api/admin/assignments/${request.data.id}`, { status: 'APPROVED' });
+    expect((await submit(f, who, [1])).status).toBe(201);
+  });
+
+  it('keeps observers and visitors out of admin routes', async () => {
+    const who = await signup();
+    for (const path of ['observers', 'submissions', 'conflicts', 'audit', 'audit/verify', 'summary']) {
+      expect((await who.get(`/api/admin/${path}`)).status, path).toBe(403);
+      expect((await new Client().get(`/api/admin/${path}`)).status, path).toBe(401);
+    }
+    expect((await who.post('/api/admin/stations', { name: 'Fake station' })).status).toBe(403);
+    expect((await who.post('/api/polling-stations', { name: 'Fake station' })).status).toBe(404);
+    expect((await new Client().upload()).status).toBe(401);
+    expect((await new Client().get('/api/me/submissions')).status).toBe(401);
+  });
+
+  it('rejects forged, expired and unsigned tokens', async () => {
+    const boss = await admin();
+    const sub = boss.id;
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    const secret = process.env.TEST_JWT_SECRET!;
+    expect((await withCookie(token({ sub, tv: 99, exp }, 'votewatch-jwt-secret-key-2026')).get('/api/auth/me')).status).toBe(401);
+    const row = await db.user.findUniqueOrThrow({ where: { id: sub } });
+    expect((await withCookie(token({ sub, tv: row.tokenVersion, exp }, secret)).get('/api/auth/me')).status).toBe(200);
+    expect((await withCookie(token({ sub, tv: row.tokenVersion, exp: 1000 }, secret)).get('/api/auth/me')).status).toBe(401);
+    const none = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify({ sub, tv: row.tokenVersion })).toString('base64url')}.`;
+    expect((await withCookie(none).get('/api/auth/me')).status).toBe(401);
+  });
+
+  it('cuts off a suspended observer and a logged-out cookie immediately', async () => {
+    const f = await fixture();
+    const who = await observer(f);
+    const stolen = withCookie(who.cookies.get('vw_session')!);
+    expect((await who.post('/api/auth/logout')).status).toBe(204);
+    expect((await stolen.get('/api/auth/me')).status).toBe(401);
+    await who.login(who.username, PASSWORD);
+    await f.admin.patch(`/api/admin/observers/${who.id}/status`, { status: 'SUSPENDED' });
+    expect((await who.get('/api/me/submissions')).status).toBe(401);
+    expect((await new Client().login(who.username, PASSWORD)).status).toBe(403);
+  });
+
+  it('blocks requests without the CSRF token or from another site', async () => {
+    const who = await signup();
+    const bare = withCookie(who.cookies.get('vw_session')!);
+    expect((await bare.post('/api/auth/logout')).status).toBe(403);
+    const cross = await who.request('/api/auth/logout', { method: 'POST', body: {}, headers: { origin: 'https://evil.example' } });
+    expect(cross.status).toBe(403);
+    const login = await new Client().request('/api/auth/login', {
+      method: 'POST',
+      body: { username: who.username, password: PASSWORD },
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(login.status).toBe(403);
+  });
+
+  it('sets hardened cookies and headers', async () => {
+    const res = await new Client().post('/api/auth/login', { username: 'admin', password: 'test-admin-password-1' });
+    const session = res.headers.getSetCookie().find((c) => c.startsWith('vw_session='))!;
+    expect(session).toMatch(/HttpOnly/);
+    expect(session).toMatch(/SameSite=Strict/);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('content-security-policy')).toBeTruthy();
+    expect(res.headers.get('x-powered-by')).toBeNull();
+    expect(JSON.stringify(res.data)).not.toMatch(/passwordHash|token|hash/i);
+  });
+});
+
+describe('passwords', () => {
+  it('locks an account after five wrong passwords, even for the right one', async () => {
+    const who = await signup();
+    const statuses = [];
+    for (let i = 0; i < 6; i++) statuses.push((await new Client().login(who.username, 'wrong-password')).status);
+    expect(statuses).toEqual([401, 401, 401, 401, 429, 429]);
+    expect((await new Client().login(who.username, PASSWORD)).status).toBe(429);
+  });
+
+  it('resets through a one-time password that must be changed', async () => {
+    const boss = await admin();
+    const who = await signup();
+    const { temporaryPassword } = (await boss.post(`/api/admin/observers/${who.id}/reset-password`)).data;
+    expect((await who.get('/api/auth/me')).status).toBe(401);
+    expect((await who.login(who.username, temporaryPassword)).data.mustChangePassword).toBe(true);
+    expect((await who.get('/api/me/submissions')).status).toBe(403);
+    const changed = await who.post('/api/auth/password', { currentPassword: temporaryPassword, newPassword: 'a-new-long-password' });
+    expect(changed.status).toBe(204);
+    expect((await who.get('/api/me/submissions')).status).toBe(200);
+  });
+
+  it('gives the same answer for unknown users and wrong passwords', async () => {
+    const who = await signup();
+    const a = await new Client().login(who.username, 'wrong-password');
+    const b = await new Client().login('nobody_here', 'wrong-password');
+    expect([a.status, a.data.message]).toEqual([b.status, b.data.message]);
+  });
+});
+
+describe('evidence and records', () => {
+  it('accepts only real images up to 5 MB, judged by their bytes', async () => {
+    const who = await observer(await fixture());
+    expect((await who.upload(Buffer.from('<svg onload=alert(1)>'))).status).toBe(400);
+    expect((await who.upload(jpeg(5 * 1024 * 1024 + 1))).status).toBe(413);
+  });
+
+  it('only accepts the observer’s own unused upload', async () => {
+    const f = await fixture();
+    const [a, b] = await observers(f, 2);
+    const mine = await body(f, a, [5]);
+    expect((await b.post('/api/submissions', mine)).status).toBe(400);
+    expect((await a.post('/api/submissions', mine)).status).toBe(201);
+    const other = await fixture();
+    const request = await a.post('/api/me/assignments', { pollingStationId: other.stationId });
+    await other.admin.patch(`/api/admin/assignments/${request.data.id}`, { status: 'APPROVED' });
+    expect((await submit(other, a, [5], { photoId: mine.photoId })).status).toBe(400);
+    expect((await a.post('/api/submissions', { ...(await body(f, a, [5])), photoUrl: 'https://evil.example/x.jpg' })).status).toBe(400);
+  });
+
+  it('detects a photo replaced in storage', async () => {
+    const f = await fixture();
+    const who = await observer(f);
+    const report = (await submit(f, who, [5])).data;
+    const ok = (await new Client().get(`/api/submissions/${report.id}/verify`)).data;
+    expect(ok).toMatchObject({ recordIntact: true, photoIntact: true });
+
+    const row = await db.photo.findUniqueOrThrow({ where: { id: report.photo.id } });
+    const pending = await body(f, who, [6], { correctsId: report.id });
+    const next = await db.photo.findUniqueOrThrow({ where: { id: pending.photoId } });
+    for (const photo of [row, next]) writeFileSync(path.join(process.env.TEST_PHOTO_DIR!, photo.key), jpeg());
+
+    expect((await new Client().get(`/api/submissions/${report.id}/verify`)).data.photoIntact).toBe(false);
+    expect((await who.post('/api/submissions', pending)).status).toBe(409);
+    expect(readdirSync(path.join(process.env.TEST_PHOTO_DIR!, 'photos')).length).toBeGreaterThan(0);
+  });
+
+  it('blocks edits and deletes at the database', async () => {
+    const f = await fixture();
+    const report = (await submit(f, await observer(f), [5])).data;
+    const where = { submissionId: report.id };
+    await expect(db.voteEntry.updateMany({ where, data: { votes: 6 } })).rejects.toThrow(/immutable/);
+    await expect(db.voteEntry.deleteMany({ where })).rejects.toThrow(/immutable/);
+    await expect(db.submission.update({ where: { id: report.id }, data: { hash: 'x' } })).rejects.toThrow(/immutable/);
+    await expect(db.submission.delete({ where: { id: report.id } })).rejects.toThrow(/immutable/);
+    await expect(db.photo.update({ where: { id: report.photo.id }, data: { sha256: 'x' } })).rejects.toThrow(/immutable/);
+    await expect(db.auditLog.deleteMany({})).rejects.toThrow(/immutable/);
+    await expect(db.$executeRawUnsafe('TRUNCATE "AuditLog"')).rejects.toThrow(/immutable/);
+  });
+
+  it('verifies the audit chain and notices tampering even with the trigger off', async () => {
+    const boss = await admin();
+    const before = (await boss.get('/api/admin/audit/verify')).data;
+    expect(before).toMatchObject({ valid: true, brokenAtSeq: null });
+    expect(before.entries).toBeGreaterThan(0);
+
+    const victim = await db.auditLog.findFirstOrThrow({ orderBy: { seq: 'asc' } });
+    const toggle = (mode: string) => db.$executeRawUnsafe(`ALTER TABLE "AuditLog" ${mode} TRIGGER vw_audit_change`);
+    await toggle('DISABLE');
+    await db.auditLog.update({ where: { seq: victim.seq }, data: { action: 'FORGED' } });
+    const after = (await boss.get('/api/admin/audit/verify')).data;
+    await db.auditLog.update({ where: { seq: victim.seq }, data: { action: victim.action } });
+    await toggle('ENABLE');
+    expect(after).toMatchObject({ valid: false, brokenAtSeq: victim.seq });
+    expect((await boss.get('/api/admin/audit/verify')).data.valid).toBe(true);
+  });
+
+  it('has row level security on every table', async () => {
+    const off = await db.$queryRaw<{ relname: string }[]>`
+      SELECT relname::text AS relname FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity`;
+    expect(off).toEqual([]);
+  });
+
+  it('never names observers on public pages', async () => {
+    const f = await fixture();
+    const who = await observer(f);
+    await submit(f, who, [5]);
+    const visitor = new Client();
+    for (const url of [
+      `/api/results?contestId=${f.contestId}`,
+      `/api/results/stations?contestId=${f.contestId}`,
+      `/api/results/stations/${f.stationId}?contestId=${f.contestId}`,
+    ]) {
+      const text = JSON.stringify((await visitor.get(url)).data);
+      expect(text).not.toContain(who.username);
+      expect(text).not.toContain(who.id);
+    }
+  });
+
+  it('answers bad input without internal details', async () => {
+    for (const res of [
+      await new Client().get('/api/results?contestId=1%27%20OR%201=1'),
+      await new Client().request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: undefined }),
+      await new Client().post('/api/auth/login', { username: 'x'.repeat(100_000), password: 'y' }),
+    ]) {
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.status).toBeLessThan(500);
+      expect(JSON.stringify(res.data)).not.toMatch(/prisma|stack|at \w+ \(/i);
+    }
+  });
+});
+
+describe('rate limits and configuration', () => {
+  it('limits repeated sign-in attempts from one address', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), AUTH_RATE_LIMIT_PER_MINUTE: '3' });
+    try {
+      const seen = [];
+      for (let i = 0; i < 5; i++) seen.push((await new Client(api.url).login('nobody_here', 'wrong-password')).status);
+      expect(seen).toEqual([401, 401, 401, 429, 429]);
+      // Logs carry no credentials or usernames.
+      expect(api.output()).not.toMatch(/wrong-password|nobody_here|vw_session/);
+    } finally {
+      api.process.kill();
+    }
+  });
+
+  it.each([
+    ['a missing secret', { JWT_SECRET: '' }, 'JWT_SECRET'],
+    ['a short secret', { JWT_SECRET: 'short' }, 'JWT_SECRET'],
+    ['the example secret', { JWT_SECRET: 'replace-with-a-secure-random-secret-key-32charsmin!' }, 'JWT_SECRET'],
+    ['a missing database', { DATABASE_URL: '' }, 'DATABASE_URL'],
+  ])('refuses to start with %s', async (_, override, name) => {
+    await expect(startApi({ ...testEnv(process.env.TEST_DB_URL!), ...override })).rejects.toThrow(name);
+  });
+});

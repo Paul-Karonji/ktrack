@@ -85,3 +85,8 @@ desktop.ini
 docs/superpowers/
 *.superpowers*
 *.superpowers
+
+# Local photo storage and test output
+.local-storage/
+test-results/
+playwright-report/

@@ -1,16 +1,14 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import 'reflect-metadata';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.enableCors({
-    origin: '*',
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-  });
-
-  const port = process.env.PORT || 4000;
-  await app.listen(port);
-  console.log(`VoteWatch API server running on port ${port}`);
+  // Imported here so that a configuration error prints cleanly.
+  const { config } = await import('./config');
+  const { createApp } = await import('./app');
+  const app = await createApp();
+  await app.listen(config.PORT);
 }
 
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
