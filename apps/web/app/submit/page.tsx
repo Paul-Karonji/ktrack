@@ -149,6 +149,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     setOutcome({});
     setBusy(false);
     setChanged(false);
+    setUnsaved(false);
     void getDraft(key)
       .catch(() => undefined)
       .then((saved) => {

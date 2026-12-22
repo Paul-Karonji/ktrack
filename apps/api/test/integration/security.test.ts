@@ -360,6 +360,35 @@ describe('rate limits and configuration', () => {
     }
   });
 
+  it('limits sign-up however the address is capitalised', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
+    try {
+      const client = new Client(api.url);
+      const seen = [];
+      for (const [i, route] of ['signup', 'SIGNUP', 'signUp', 'signup/'].entries()) {
+        const body = { username: `case_${Date.now()}_${i}`, password: PASSWORD };
+        seen.push((await client.post(`/api/auth/${route}`, body)).status);
+      }
+      expect(seen).toEqual([201, 201, 429, 429]);
+    } finally {
+      api.process.kill();
+    }
+  });
+
+  it('limits sign-ins from a known device too, however the username is spaced', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), LOGINS_PER_ADDRESS_PER_MINUTE: '4', AUTH_RATE_LIMIT_PER_MINUTE: '4' });
+    try {
+      const owner = new Client(api.url);
+      const username = `device_${Date.now()}`;
+      await owner.post('/api/auth/signup', { username, password: PASSWORD });
+      const seen = [];
+      for (let i = 0; i < 6; i++) seen.push((await owner.login(' '.repeat(i) + username, PASSWORD)).status);
+      expect(seen).toEqual([200, 200, 200, 200, 429, 429]);
+    } finally {
+      api.process.kill();
+    }
+  });
+
   it('limits how fast one address can register accounts', async () => {
     const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
     try {

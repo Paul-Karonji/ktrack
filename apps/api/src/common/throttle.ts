@@ -15,8 +15,11 @@ const jwt = new JwtService({ secret: config.JWT_SECRET });
 export class AccountThrottlerGuard extends ThrottlerGuard {
   protected async getTracker(req: Request): Promise<string> {
     // A session cookie must not buy a fresh allowance for creating or guessing accounts.
-    if (req.path.endsWith('/auth/signup')) return String(req.ip);
-    if (req.path.endsWith('/auth/login')) return `${req.ip}|${String(req.body?.username ?? '').slice(0, 50).toLowerCase()}`;
+    // The matched route, not the typed path: routing ignores case and trailing slashes.
+    const route = (req.route as { path?: string } | undefined)?.path ?? '';
+    if (route.endsWith('/auth/signup')) return String(req.ip);
+    // Normalised as the schema does, so spacing cannot open a new bucket.
+    if (route.endsWith('/auth/login')) return `${req.ip}|${String(req.body?.username ?? '').trim().toLowerCase().slice(0, 50)}`;
     const token: string | undefined = req.cookies?.[SESSION_COOKIE];
     if (token) {
       try {

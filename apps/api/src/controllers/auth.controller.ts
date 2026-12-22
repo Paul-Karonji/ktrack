@@ -79,7 +79,10 @@ export class AuthController {
     const known = !!found && this.sessions.knownDevice(req, found.id);
     const source = known ? 'known-device' : (req.ip ?? '');
     const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
-    if (!known && !this.gate.enterAddress(source, config.LOGINS_PER_ADDRESS_PER_MINUTE)) {
+    // Known devices have a separate ceiling: strangers cannot use it up, and it
+    // still bounds how many password hashes one address can ask for.
+    const bucket = `${known ? 'known' : 'new'}:${req.ip ?? ''}`;
+    if (!this.gate.enterAddress(bucket, config.LOGINS_PER_ADDRESS_PER_MINUTE)) {
       throw new HttpException('Too many sign-in attempts from your network. Wait a minute', 429);
     }
     if (!this.gate.enter(body.username, source)) throw locked();
