@@ -67,6 +67,11 @@ read or write any table. **New tables need the same treatment in their migration
 - Sign-in locks a username per address after 5 failures for 15 minutes, and the
   account after 50 from anywhere (devices that signed in before are exempt).
 - There is no email, so a coordinator issues a one-time password for resets.
+- Limits: one address may try 60 sign-ins a minute and create 20 accounts an
+  hour; an observer may have 5 station requests waiting, file 10 reports per
+  station and contest, and upload 200 photos a day.
+- A conflict lists every active report for the station, and a decision must have
+  seen them all. Rejecting a correction brings back the figures it replaced.
 
 ## Live updates
 `GET /api/tallies/stream` (server-sent events) says only *that* something changed;
@@ -92,3 +97,5 @@ closed.
   elections would need stored per-station tallies.
 - A re-taken or re-saved copy of another observer's photo is not detected.
 - The database role that runs the API also owns the tables.
+- Password change is limited per account only, so many accounts together could
+  add noticeable password-hashing load.
