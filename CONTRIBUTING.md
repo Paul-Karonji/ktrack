@@ -14,7 +14,7 @@ VoteWatch is dedicated to providing a welcoming and harassment-free experience f
 
 ### 1. Prerequisites
 - **Node.js**: `v20.x` or higher
-- **npm**: `v10.x` or higher
+- **pnpm**: `v12.x` or higher ([installation guide](https://pnpm.io/installation))
 - **PostgreSQL**: `v15.x` or higher (local or managed, e.g., Supabase / Neon)
 - **Cloudflare R2**: Bucket and API tokens for media uploads
 
@@ -26,7 +26,7 @@ cd votewatch
 
 ### 3. Install Dependencies
 ```bash
-npm install
+pnpm install
 ```
 
 ### 4. Setup Environment
@@ -37,14 +37,14 @@ cp .env.example .env
 
 ### 5. Initialize Database
 ```bash
-npm run prisma:generate --workspace=@votewatch/api
-npm run prisma:push --workspace=@votewatch/api
-npm run seed --workspace=@votewatch/api
+pnpm --filter @votewatch/api run prisma:generate
+pnpm --filter @votewatch/api run prisma:push
+pnpm --filter @votewatch/api run prisma:seed
 ```
 
 ### 6. Run Development Servers
 ```bash
-npm run dev
+pnpm run dev
 ```
 - Web Application: `http://localhost:3000`
 - API Gateway: `http://localhost:4000`
@@ -66,15 +66,15 @@ npm run dev
 3. **Testing**:
    - All shared logic must have unit tests with Vitest:
      ```bash
-     npm run test --workspace=@votewatch/shared
+     pnpm --filter @votewatch/shared run test
      ```
    - All API endpoints must pass Vitest tests:
      ```bash
-     npm run test --workspace=@votewatch/api
+     pnpm --filter @votewatch/api run test
      ```
    - Before submitting a pull request, run the end-to-end integration test:
      ```bash
-     npx tsx scripts/test-e2e.ts
+     pnpm run test:e2e
      ```
 
 ---
@@ -88,5 +88,5 @@ npm run dev
    - `test:` adding or updating tests
    - `docs:` documentation updates
    - `refactor:` code refactoring
-3. Ensure all tests pass and code builds cleanly (`npm run build`).
+3. Ensure all tests pass and code builds cleanly (`pnpm run build`).
 4. Submit your pull request with a clear description of the problem and proposed solution.

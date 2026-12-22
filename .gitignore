@@ -57,6 +57,7 @@ temp/
 # Runtime Logs & Debug Dumps
 # ------------------------------------------------------------------------------
 npm-debug.log*
+pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*

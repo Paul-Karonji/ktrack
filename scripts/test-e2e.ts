@@ -97,7 +97,7 @@ async function ensureServer(): Promise<void> {
   const distAppModule = path.resolve(__dirname, '../apps/api/dist/app.module.js');
   if (!fs.existsSync(distAppModule)) {
     console.log('[INFO] Building @votewatch/api TypeScript distribution...');
-    execSync('npm run build --workspace=@votewatch/api', {
+    execSync('pnpm --filter "@votewatch/api..." run build', {
       stdio: 'inherit',
       cwd: path.resolve(__dirname, '..'),
     });

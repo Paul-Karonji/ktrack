@@ -1,12 +1,11 @@
 const path = require('path');
-const webpack = require('webpack');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@votewatch/shared'],
   reactStrictMode: true,
   outputFileTracingRoot: path.join(__dirname, '../../'),
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, webpack }) => {
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,

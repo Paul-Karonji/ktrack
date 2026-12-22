@@ -138,7 +138,7 @@ votewatch/
 
 ### Prerequisites
 - **Node.js**: `v20.x` or higher
-- **npm**: `v10.x` or higher
+- **pnpm**: `v12.x` or higher ([installation guide](https://pnpm.io/installation))
 - **PostgreSQL**: `v15.x` or higher (local or managed instance, e.g., Supabase / Neon)
 - **Cloudflare R2**: Free Cloudflare account with an R2 bucket created
 
@@ -147,7 +147,7 @@ Clone the repository and install all workspace dependencies:
 ```bash
 git clone https://github.com/your-username/votewatch.git
 cd votewatch
-npm install
+pnpm install
 ```
 
 ### 2. Environment Configuration
@@ -181,19 +181,19 @@ NEXT_PUBLIC_R2_PUBLIC_URL=https://your-r2-public-bucket-domain.r2.dev
 Generate the Prisma client, apply schema migrations, and seed sample stations and candidates:
 ```bash
 # Generate Prisma client
-npm run prisma:generate --workspace=@votewatch/api
+pnpm --filter @votewatch/api run prisma:generate
 
 # Push schema and create PostgreSQL triggers
-npm run prisma:push --workspace=@votewatch/api
+pnpm --filter @votewatch/api run prisma:push
 
 # Seed sample stations, candidates, and admin account
-npm run seed --workspace=@votewatch/api
+pnpm --filter @votewatch/api run prisma:seed
 ```
 
 ### 4. Running the Development Servers
 Start both the NestJS API and Next.js frontend concurrently via Turborepo:
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 The services will be available at:
@@ -212,16 +212,16 @@ Default seeded admin credentials:
 Run the test suites across packages:
 ```bash
 # Test shared cryptographic hashing and Zod schemas
-npm run test --workspace=@votewatch/shared
+pnpm --filter @votewatch/shared run test
 
 # Test backend API controllers, services, and guards
-npm run test --workspace=@votewatch/api
+pnpm --filter @votewatch/api run test
 ```
 
 ### Automated End-to-End Integration Suite
 VoteWatch includes a comprehensive 11-step end-to-end integration test verifying the entire operational lifecycle:
 ```bash
-npx tsx scripts/test-e2e.ts
+pnpm run test:e2e
 ```
 The test suite validates:
 1. Station and candidate seeding

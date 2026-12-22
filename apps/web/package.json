@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.66.0",
-    "@votewatch/shared": "*",
+    "@votewatch/shared": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",
     "next": "^15.2.0",

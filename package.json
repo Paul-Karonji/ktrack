@@ -5,25 +5,29 @@
   "description": "Secure election observation and real-time vote tallying platform",
   "license": "MIT",
   "author": "Paul Karonji",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "test:e2e": "npx tsx scripts/test-e2e.ts",
+    "test:e2e": "tsx scripts/test-e2e.ts",
     "clean": "turbo run clean"
   },
   "devDependencies": {
     "turbo": "^2.4.4",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "@nestjs/common": "^11.0.1",
+    "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-express": "^11.0.1",
+    "@votewatch/shared": "workspace:*",
+    "dotenv": "^16.6.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "tsx": "^4.19.3"
   },
   "engines": {
     "node": ">=20.0.0",
-    "npm": ">=10.0.0"
+    "pnpm": ">=12.0.0"
   },
-  "packageManager": "npm@10.9.3"
+  "packageManager": "pnpm@12.10.1"
 }
