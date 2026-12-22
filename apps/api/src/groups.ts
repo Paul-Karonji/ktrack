@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Audit } from './common/audit';
 import { LOCK_GROUP, Tx, lock } from './common/prisma';
-import { GroupSubmission, evaluate } from './rules';
+import { GroupSubmission, evaluate, isActive } from './rules';
 
 export const groupKey = (stationId: string, contestId: string) => `${stationId}:${contestId}`;
 
@@ -56,8 +56,10 @@ export class Groups {
         (await tx.conflict.create({
           data: { pollingStationId: stationId, contestId, reason: 'Observers reported different figures' },
         }));
+      // Agreeing reports are listed too: a decision covers every one of them.
+      const members = rows.map(toGroupSubmission).filter(isActive);
       await tx.conflictMember.createMany({
-        data: conflicting.map((submissionId) => ({ conflictId: conflict.id, submissionId })),
+        data: members.map((s) => ({ conflictId: conflict.id, submissionId: s.id })),
         skipDuplicates: true,
       });
       if (!open) {

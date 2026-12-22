@@ -392,11 +392,20 @@ export class AdminController {
           reviewedAt: new Date(),
         },
       });
-      // Rejecting a correction brings back the report it replaced.
-      if (body.status !== 'VALID' && current.correctsId) {
-        const original = group.find((s) => s.id === current.correctsId);
-        if (original && original.status === 'SUPERSEDED' && !original.reviewedAt) {
-          await tx.submission.update({ where: { id: original.id }, data: { status: 'VALID', statusReason: null } });
+      // Rejecting the report that stands in for earlier figures brings those back.
+      const live = current.status === 'VALID' || current.status === 'CONFLICT';
+      const otherLive = group.some(
+        (s) => s.id !== id && s.observerId === current.observerId && (s.status === 'VALID' || s.status === 'CONFLICT'),
+      );
+      if (body.status !== 'VALID' && live && !otherLive) {
+        const seen = new Set<string>();
+        let earlier = group.find((s) => s.id === current.correctsId);
+        while (earlier && !seen.has(earlier.id) && earlier.status !== 'SUPERSEDED') {
+          seen.add(earlier.id);
+          earlier = group.find((s) => s.id === earlier!.correctsId);
+        }
+        if (earlier?.status === 'SUPERSEDED' && !earlier.reviewedAt) {
+          await tx.submission.update({ where: { id: earlier.id }, data: { status: 'VALID', statusReason: null } });
         }
       }
       await this.audit.append(tx, {

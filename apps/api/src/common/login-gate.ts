@@ -26,6 +26,21 @@ export class LoginGate {
     return entry.count <= MAX_ATTEMPTS;
   }
 
+  private readonly addresses = new Map<string, { count: number; until: number }>();
+
+  /** Limits one address trying many usernames; each attempt costs a password hash. */
+  enterAddress(address: string, perMinute: number): boolean {
+    const now = Date.now();
+    let entry = this.addresses.get(address);
+    if (!entry || entry.until <= now) {
+      if (this.addresses.size >= MAX_KEYS) this.addresses.delete(this.addresses.keys().next().value!);
+      entry = { count: 0, until: now + 60_000 };
+      this.addresses.set(address, entry);
+    }
+    entry.count += 1;
+    return entry.count <= perMinute;
+  }
+
   isExhausted(username: string, address: string): boolean {
     return (this.attempts.get(`${username}|${address}`)?.count ?? 0) >= MAX_ATTEMPTS;
   }

@@ -27,6 +27,7 @@ const EnvSchema = z
     UPLOAD_RATE_LIMIT_PER_MINUTE: count(30),
     UPLOADS_PER_DAY: count(200),
     SIGNUPS_PER_HOUR: count(20),
+    LOGINS_PER_ADDRESS_PER_MINUTE: count(60),
     STORAGE_DRIVER: z.enum(['r2', 'local']).default('r2'),
     LOCAL_STORAGE_DIR: z.string().default('.local-storage'),
     R2_ENDPOINT: optional,
@@ -46,6 +47,7 @@ const EnvSchema = z
       if (env.STORAGE_DRIVER === 'local') fail('STORAGE_DRIVER', 'must be r2 in production');
       if (!env.WEB_ORIGIN.startsWith('https://')) fail('WEB_ORIGIN', 'must be https in production');
       if (env.COOKIE_SECURE === 'false') fail('COOKIE_SECURE', 'cannot be false in production');
+      if (env.TRUST_PROXY < 1) fail('TRUST_PROXY', 'must be 1 in production, behind apps/web/server.js');
     }
   });
 

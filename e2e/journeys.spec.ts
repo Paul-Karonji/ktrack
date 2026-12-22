@@ -12,6 +12,15 @@ const violations: string[] = [];
 async function review(page: Page, name: string) {
   await page.waitForLoadState('load');
   await expect(page.locator('.animate-pulse')).toHaveCount(0);
+  // Photos load lazily; a screenshot should show them.
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.images].map((img) => {
+        img.loading = 'eager';
+        return img.decode().catch(() => {});
+      }),
+    ),
+  );
   for (const [size, [width, height]] of Object.entries(SIZES)) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: `${SHOTS}/${name}-${size}.png`, fullPage: true });
@@ -125,6 +134,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   await review(first, '08-submit-filled');
   await send(first);
   await expect(first.getByRole('heading', { name: 'Report received' })).toBeVisible();
+  await expect(first.getByText('A saved report reached the server')).toHaveCount(0);
   await review(first, '09-submit-receipt');
   await expect(visitor.page.getByText('250', { exact: true }).first()).toBeVisible();
 

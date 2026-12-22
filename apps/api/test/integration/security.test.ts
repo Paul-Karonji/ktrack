@@ -34,6 +34,17 @@ describe('access control', () => {
     expect((await submit(f, who, [1])).status).toBe(201);
   });
 
+  it('limits how many station requests can wait at once', async () => {
+    const f = await fixture();
+    const who = await signup();
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      const station = await f.admin.post('/api/admin/stations', { name: `Flood ${who.username} ${i}` });
+      seen.push((await who.post('/api/me/assignments', { pollingStationId: station.data.id })).status);
+    }
+    expect(seen).toEqual([201, 201, 201, 201, 201, 429]);
+  });
+
   it('keeps observers and visitors out of admin routes', async () => {
     const who = await signup();
     for (const path of ['observers', 'submissions', 'conflicts', 'audit', 'audit/verify', 'summary']) {
@@ -104,6 +115,17 @@ describe('passwords', () => {
     for (let i = 0; i < 6; i++) statuses.push((await new Client().login(who.username, 'wrong-password')).status);
     expect(statuses).toEqual([401, 401, 401, 401, 429, 429]);
     expect((await new Client().login(who.username, PASSWORD)).status).toBe(429);
+  });
+
+  it('limits sign-in attempts from one address even when the username changes each time', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), LOGINS_PER_ADDRESS_PER_MINUTE: '4' });
+    try {
+      const seen = [];
+      for (let i = 0; i < 6; i++) seen.push((await new Client(api.url).login(`sprayed_${i}`, 'wrong-password')).status);
+      expect(seen).toEqual([401, 401, 401, 401, 429, 429]);
+    } finally {
+      api.process.kill();
+    }
   });
 
   it('cannot be used by a stranger to lock someone out', async () => {
@@ -211,7 +233,7 @@ describe('evidence and records', () => {
     const who = await observer(f);
     const seen = [];
     for (let i = 0; i < 11; i++) seen.push((await submit(f, who, [5])).status);
-    expect(seen).toEqual([...Array(10).fill(201), 429]);
+    expect(seen).toEqual([...Array(10).fill(201), 422]);
   });
 
   it('does not publish rejected reports', async () => {
@@ -322,6 +344,22 @@ describe('rate limits and configuration', () => {
     }
   });
 
+  it('does not let a session cookie buy more sign-ups', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
+    try {
+      const client = new Client(api.url);
+      const seen = [];
+      // The same client keeps the cookie that each sign-up returns.
+      for (let i = 0; i < 3; i++) {
+        const body = { username: `again_${Date.now()}_${i}`, password: PASSWORD };
+        seen.push((await client.post('/api/auth/signup', body)).status);
+      }
+      expect(seen).toEqual([201, 201, 429]);
+    } finally {
+      api.process.kill();
+    }
+  });
+
   it('limits how fast one address can register accounts', async () => {
     const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
     try {
@@ -342,6 +380,7 @@ describe('rate limits and configuration', () => {
     ['the example secret', { JWT_SECRET: 'replace-with-a-secure-random-secret-key-32charsmin!' }, 'JWT_SECRET'],
     ['a missing database', { DATABASE_URL: '' }, 'DATABASE_URL'],
     ['insecure cookies in production', { NODE_ENV: 'production', COOKIE_SECURE: 'false' }, 'COOKIE_SECURE'],
+    ['no trusted proxy in production', { NODE_ENV: 'production', TRUST_PROXY: '0' }, 'TRUST_PROXY'],
   ])('refuses to start with %s', async (_, override, name) => {
     await expect(startApi({ ...testEnv(process.env.TEST_DB_URL!), ...override })).rejects.toThrow(name);
   });

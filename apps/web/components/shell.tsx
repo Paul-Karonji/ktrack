@@ -52,7 +52,7 @@ function useOutbox(userId: string | undefined) {
       for (const { key, queued } of await listDrafts(userId)) {
         // Read again just before sending: it may have been edited or cleared.
         const draft = queued ? await getDraft(key) : undefined;
-        if (draft?.queued) await sendDraft(draft);
+        if (draft?.queued) await sendDraft(draft, true);
       }
     };
     const run = () => void flush().catch(() => {});
@@ -73,7 +73,9 @@ function Announcer() {
   useEffect(() => {
     const say = (event: Event) => setMessage((event as CustomEvent<string>).detail);
     const sent = (event: Event) => {
-      const { result } = (event as CustomEvent<{ result: SendResult }>).detail;
+      const { result, background } = (event as CustomEvent<{ result: SendResult; background: boolean }>).detail;
+      // A report sent by hand shows its own receipt.
+      if (!background) return;
       if (result.state === 'sent') announce('A saved report reached the server. See My reports.');
       if (result.state === 'refused') announce(`A saved report was not accepted: ${result.message}`);
     };
@@ -146,7 +148,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <nav aria-label="Main" className={`mx-auto max-w-5xl px-2 ${bottomBar ? 'hidden md:block' : ''}`}>
-          <ul className="flex overflow-x-auto md:flex-wrap">
+          <ul className="flex flex-wrap">
             {links.map((l) => (
               <li key={l.href}>
                 <Link

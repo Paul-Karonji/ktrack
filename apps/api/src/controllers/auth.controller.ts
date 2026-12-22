@@ -56,6 +56,7 @@ export class AuthController {
         return created;
       });
       this.sessions.start(res, user.id, user.tokenVersion);
+      this.sessions.rememberDevice(res, user.id);
       return { id: user.id, username: user.username, role: user.role, status: user.status, mustChangePassword: false };
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('That username is already taken');
@@ -78,6 +79,9 @@ export class AuthController {
     const known = !!found && this.sessions.knownDevice(req, found.id);
     const source = known ? 'known-device' : (req.ip ?? '');
     const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
+    if (!known && !this.gate.enterAddress(source, config.LOGINS_PER_ADDRESS_PER_MINUTE)) {
+      throw new HttpException('Too many sign-in attempts from your network. Wait a minute', 429);
+    }
     if (!this.gate.enter(body.username, source)) throw locked();
     const refused = () =>
       this.gate.isExhausted(body.username, source) ? locked() : new UnauthorizedException('Wrong username or password');

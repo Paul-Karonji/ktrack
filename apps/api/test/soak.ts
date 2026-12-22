@@ -21,15 +21,16 @@ async function main() {
   const health = async () => (await (await fetch(`${api.url}/api/health`)).json()) as { memory: number; streams: number };
 
   try {
-    // Ten stations, one observer each: real stations get a handful of reports.
-    const sites = [];
-    for (let i = 0; i < 10; i++) {
-      const f = await fixture(1_000_000);
-      sites.push({ f, o: (await observers(f, 1))[0] });
-    }
     const samples: number[] = [];
     let sent = 0;
     for (let round = 1; round <= ROUNDS; round++) {
+      // Ten fresh stations each round, one observer each: an observer may only
+      // file a handful of reports per station.
+      const sites: { f: Awaited<ReturnType<typeof fixture>>; o: Awaited<ReturnType<typeof observers>>[number] }[] = [];
+      for (let i = 0; i < 10; i++) {
+        const f = await fixture(1_000_000);
+        sites.push({ f, o: (await observers(f, 1))[0] });
+      }
       // Some viewers stay connected while reports arrive.
       const aborts = Array.from({ length: STREAMS }, () => new AbortController());
       const bodies = await Promise.all(

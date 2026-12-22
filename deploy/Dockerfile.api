@@ -11,7 +11,7 @@ COPY apps/api apps/api
 RUN pnpm --filter "@votewatch/api..." run build
 
 FROM build
-ENV NODE_ENV=production VOTEWATCH_SKIP_DOTENV=1
+ENV NODE_ENV=production VOTEWATCH_SKIP_DOTENV=1 TRUST_PROXY=1
 USER node
 WORKDIR /repo/apps/api
 EXPOSE 4000

@@ -13,6 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
           mutations: { networkMode: 'always' },
           queries: {
             networkMode: 'always',
+            refetchOnReconnect: true,
             staleTime: 15_000,
             // Retry lost connections, not refusals.
             retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),

@@ -72,15 +72,13 @@ function Reports() {
               report={r}
               title={`${r.station.name}: ${r.contest.name} · ${r.observer?.username}`}
               actions={
-                r.status !== 'SUPERSEDED' && (
                   <div className="flex flex-wrap gap-2">
-                    {DECISIONS.filter(([to]) => to !== r.status || !r.reviewed).map(([to, label, style]) => (
+                    {DECISIONS.filter(([to]) => (r.status === 'SUPERSEDED' ? to === 'INVALID' : to !== r.status || !r.reviewed)).map(([to, label, style]) => (
                       <button key={to} type="button" className={style} onClick={() => setDeciding({ report: r, to, label })}>
                         {label}
                       </button>
                     ))}
                   </div>
-                )
               }
             />
           ))}

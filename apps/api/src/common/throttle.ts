@@ -14,6 +14,9 @@ const jwt = new JwtService({ secret: config.JWT_SECRET });
 @Injectable()
 export class AccountThrottlerGuard extends ThrottlerGuard {
   protected async getTracker(req: Request): Promise<string> {
+    // A session cookie must not buy a fresh allowance for creating or guessing accounts.
+    if (req.path.endsWith('/auth/signup')) return String(req.ip);
+    if (req.path.endsWith('/auth/login')) return `${req.ip}|${String(req.body?.username ?? '').slice(0, 50).toLowerCase()}`;
     const token: string | undefined = req.cookies?.[SESSION_COOKIE];
     if (token) {
       try {
@@ -22,7 +25,6 @@ export class AccountThrottlerGuard extends ThrottlerGuard {
         /* fall through to the address */
       }
     }
-    const username = req.path.endsWith('/auth/login') ? req.body?.username : undefined;
-    return typeof username === 'string' ? `${req.ip}|${username.slice(0, 50).toLowerCase()}` : String(req.ip);
+    return String(req.ip);
   }
 }

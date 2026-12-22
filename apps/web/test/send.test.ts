@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Draft, deleteDraft, draftKey, getDraft, listDrafts, saveDraft } from '@/lib/drafts';
-import { sendDraft } from '@/lib/send';
+import { SENT_EVENT, sendDraft } from '@/lib/send';
 
 const draft = (): Draft => ({
   key: 'u:s:c',
@@ -26,7 +26,7 @@ beforeEach(() => deleteDraft('u:s:c'));
 describe('sending a report', () => {
   it('keeps the draft when the upload fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    expect(await sendDraft(draft())).toEqual({ state: 'waiting' });
+    expect(await sendDraft(draft())).toEqual({ state: 'waiting', saved: true });
     expect(await getDraft('u:s:c')).toMatchObject({ queued: true, votes: { a: '5' }, photoId: null });
   });
 
@@ -54,7 +54,7 @@ describe('sending a report', () => {
 
   it('keeps the report queued when the session has ended', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, { message: 'expired' })));
-    expect(await sendDraft(draft())).toEqual({ state: 'waiting' });
+    expect(await sendDraft(draft())).toEqual({ state: 'waiting', saved: true });
     expect((await getDraft('u:s:c'))!.queued).toBe(true);
   });
 
@@ -79,12 +79,31 @@ describe('sending a report', () => {
 
   it('keeps the report when a captive portal answers instead of the server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Sign in to Wi-Fi</html>', { status: 200 })));
-    expect(await sendDraft(draft())).toEqual({ state: 'waiting' });
+    expect(await sendDraft(draft())).toEqual({ state: 'waiting', saved: true });
     expect(await getDraft('u:s:c')).toMatchObject({ queued: true });
   });
 
   it('keeps separate drafts for a correction and a new report', () => {
     expect(draftKey('u', 's', 'c', null)).not.toBe(draftKey('u', 's', 'c', 'r1'));
+  });
+
+  it('says whether a send happened in the background', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(201, { id: 'x' })));
+    const heard: boolean[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<{ background: boolean }>).detail.background);
+    window.addEventListener(SENT_EVENT, listen);
+    await sendDraft(draft());
+    await sendDraft(draft(), true);
+    window.removeEventListener(SENT_EVENT, listen);
+    expect(heard).toEqual([false, true]);
+  });
+
+  it('says so when an unsent report could not be saved', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    expect(await sendDraft(draft())).toEqual({ state: 'waiting', saved: false });
   });
 
   it('shows each person only their own drafts', async () => {

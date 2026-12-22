@@ -153,6 +153,28 @@ describe('corrections', () => {
     expect((await results(f)).total).toBe(10);
   });
 
+  it('never brings back an over-limit or duplicate report when its correction is rejected', async () => {
+    const f = await fixture(1000);
+    const a = await observer(f);
+    const tooMany = (await submit(f, a, [5000])).data;
+    expect(tooMany.status).toBe('INVALID');
+    const plausible = (await submit(f, a, [900], { correctsId: tooMany.id })).data;
+    await f.admin.patch(`/api/admin/submissions/${plausible.id}/review`, { status: 'INVALID', comment: 'Invented' });
+    expect(await statuses(f)).toEqual({ [tooMany.id]: 'INVALID', [plausible.id]: 'INVALID' });
+    expect((await results(f)).total).toBe(0);
+  });
+
+  it('restores the last good figures when a chain of corrections is rejected', async () => {
+    const f = await fixture(1000);
+    const a = await observer(f);
+    const good = (await submit(f, a, [10])).data;
+    const typo = (await submit(f, a, [5000], { correctsId: good.id })).data;
+    const later = (await submit(f, a, [77], { correctsId: typo.id })).data;
+    await f.admin.patch(`/api/admin/submissions/${later.id}/review`, { status: 'INVALID', comment: 'Wrong sheet' });
+    expect(await statuses(f)).toEqual({ [good.id]: 'VALID', [typo.id]: 'INVALID', [later.id]: 'INVALID' });
+    expect((await results(f)).total).toBe(10);
+  });
+
   it('cannot be used to get past a rejection', async () => {
     const f = await fixture();
     const a = await observer(f);

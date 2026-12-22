@@ -14,6 +14,7 @@ import {
   PayloadTooLargeException,
   Post,
   Query,
+  UnprocessableEntityException,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -38,7 +39,7 @@ import { Audit } from '../common/audit';
 import { CurrentUser, RequireRole } from '../common/auth';
 import { Events } from '../common/events';
 import { ZodPipe } from '../common/http';
-import { Db, Tx, isUniqueViolation } from '../common/prisma';
+import { Db, LOCK_USER, Tx, isUniqueViolation, lock } from '../common/prisma';
 import { MAX_PHOTO_BYTES, Storage, cleanImage } from '../common/storage';
 import { Groups, toGroupSubmission } from '../groups';
 import { isActive } from '../rules';
@@ -46,6 +47,7 @@ import { submissionInclude, toStation, toSubmission } from '../serialize';
 
 /** Plenty for honest corrections; too few to bury a station's evidence. */
 const MAX_REPORTS_PER_STATION_CONTEST = 10;
+const MAX_PENDING_REQUESTS = 5;
 const UPLOADS_PER_MINUTE = { default: { limit: config.UPLOAD_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } };
 
 @Injectable()
@@ -99,6 +101,11 @@ export class ObserverController {
       return await this.db.tx(async (tx) => {
         const existing = await tx.assignment.findUnique({ where: { observerId_pollingStationId: key } });
         if (existing) return { id: existing.id, status: existing.status };
+        await lock(tx, LOCK_USER, user.id);
+        const waiting = await tx.assignment.count({ where: { observerId: user.id, status: 'PENDING' } });
+        if (waiting >= MAX_PENDING_REQUESTS) {
+          throw new HttpException('Wait for your earlier station requests to be decided', 429);
+        }
         const created = await tx.assignment.create({ data: key });
         await this.audit.append(tx, {
           actorId: user.id,
@@ -149,7 +156,9 @@ export class ObserverController {
     const today = await this.db.photo.count({
       where: { uploaderId: user.id, createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } },
     });
-    if (today >= config.UPLOADS_PER_DAY) throw new HttpException('Daily photo limit reached. Contact your coordinator', 429);
+    if (today >= config.UPLOADS_PER_DAY) {
+      throw new UnprocessableEntityException('Daily limit of uploads reached. Contact your coordinator');
+    }
 
     const bytes = await cleanImage(file.buffer);
     if (!bytes) throw new BadRequestException('Only readable JPEG, PNG or WebP photos are accepted');
@@ -231,7 +240,7 @@ export class ObserverController {
     const group = await this.groups.load(tx, stationId, contestId);
     const mine = group.filter((s) => s.observerId === user.id);
     if (mine.length >= MAX_REPORTS_PER_STATION_CONTEST) {
-      throw new HttpException('Too many reports for this station and contest. Contact your coordinator', 429);
+      throw new UnprocessableEntityException('Too many reports for this station and contest. Contact your coordinator');
     }
     const target = body.correctsId ? mine.find((s) => s.id === body.correctsId) : undefined;
     if (body.correctsId && (!target || target.status === 'SUPERSEDED')) {
@@ -296,7 +305,8 @@ export class ObserverController {
 
     // Originals are kept as filed. An administrator's decision on one stands.
     if (status === 'VALID') {
-      const replaced = mine.filter((s) => chain.has(s.id) && !s.reviewedAt && (s.id === correctsId || s.status !== 'SUPERSEDED'));
+      // Refused and duplicate reports keep their status, so they can never be restored.
+      const replaced = mine.filter((s) => chain.has(s.id) && !s.reviewedAt && (s.status === 'VALID' || s.status === 'CONFLICT'));
       await tx.submission.updateMany({
         where: { id: { in: replaced.map((s) => s.id) } },
         data: { status: 'SUPERSEDED', statusReason: 'Replaced by a correction' },

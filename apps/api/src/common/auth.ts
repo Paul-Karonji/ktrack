@@ -107,6 +107,8 @@ export class AuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Your session has expired. Please sign in again');
     }
+    // Other tokens signed with the same secret are not sessions.
+    if (typeof payload.sub !== 'string') throw new UnauthorizedException('Please sign in');
     const user = await this.db.user.findUnique({ where: { id: payload.sub } });
     if (!user || user.tokenVersion !== payload.tv || user.status === 'SUSPENDED' || user.status === 'REJECTED') {
       throw new UnauthorizedException('Your session is no longer valid. Please sign in again');

@@ -119,9 +119,9 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     (): Draft => ({
       key,
       userId: user.id,
-      stationId,
+      stationId: station.id,
       stationName: station.name,
-      contestId,
+      contestId: contest.id,
       contestName: contest.name,
       votes: Object.fromEntries(original?.entries.map((e) => [e.candidateId, String(e.votes)]) ?? []),
       photo: null,
@@ -132,8 +132,11 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
       error: null,
       updatedAt: Date.now(),
     }),
-    [key, user.id, stationId, station.name, contestId, contest.name, original],
+    [key, user.id, station.id, station.name, contest.id, contest.name, original],
   );
+
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   // Switching station or contest only swaps the draft; the page stays put.
   // Keyed on identifiers only: refreshed data must never overwrite typing.
@@ -144,6 +147,8 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     let current = true;
     setDraft(null);
     setOutcome({});
+    setBusy(false);
+    setChanged(false);
     void getDraft(key)
       .catch(() => undefined)
       .then((saved) => {
@@ -168,6 +173,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
         setDraft((old) => old && { ...old, queued: false });
         setOutcome({ refused: result.message });
       } else {
+        setUnsaved(!result.saved);
         setDraft((old) => old && { ...old, queued: true });
         setOutcome({ waiting: true });
       }
@@ -180,11 +186,12 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     // Editing while this report is on its way would file a second one.
     if (isSending(key)) return;
     // A photo still being prepared must not land on another station's draft.
-    if (patch.photo && draft?.key !== key) return;
+    if (patch.photo && keyRef.current !== key) return;
     if (draft?.queued) setChanged(true);
     setDraft((old) => {
+      if (!old) return old;
       // Edited figures are a new report as far as retries are concerned.
-      const next = { ...old!, ...patch, queued: false, error: null, clientKey: old!.queued ? crypto.randomUUID() : old!.clientKey };
+      const next = { ...old, ...patch, queued: false, error: null, clientKey: old.queued ? crypto.randomUUID() : old.clientKey };
       void saveDraft(next).then(
         () => setUnsaved(false),
         () => setUnsaved(true),
@@ -273,7 +280,16 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
                 <span>
                   {d.stationName}, {d.contestName}: {d.error ?? 'waiting for a connection'}
                 </span>
-                {d.correctsId ? (
+                {!stations.some((s) => s.id === d.stationId) || !contests.some((c) => c.id === d.contestId) ? (
+                  <Button
+                    className="btn-danger"
+                    onClick={() => {
+                      if (window.confirm(`This station or contest is closed to you. Discard the saved figures for ${d.stationName}?`)) void deleteDraft(d.key);
+                    }}
+                  >
+                    Discard
+                  </Button>
+                ) : d.correctsId ? (
                   <Link href={`/submit?corrects=${d.correctsId}`} className="btn-secondary">
                     Open correction
                   </Link>
@@ -302,7 +318,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
         <legend className="sr-only">Where</legend>
         <Field label="Polling station">
           {(p) => (
-            <select {...p} className="input" value={stationId} onChange={(e) => setStationId(e.target.value)}>
+            <select {...p} className="input" value={station.id} onChange={(e) => setStationId(e.target.value)}>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -313,7 +329,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
         </Field>
         <Field label="Contest">
           {(p) => (
-            <select {...p} className="input" value={contestId} onChange={(e) => setContestId(e.target.value)}>
+            <select {...p} className="input" value={contest.id} onChange={(e) => setContestId(e.target.value)}>
               {contests.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -365,7 +381,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
         )}
       </fieldset>
 
-      {outcome.waiting && (
+      {outcome.waiting && !unsaved && (
         <Notice tone="warn" title="Saved on this phone">
           It has not reached the server yet. Leave VoteWatch open and signed in and it will be sent when the connection returns. If you close it, open it again when you have signal.
         </Notice>
@@ -374,7 +390,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
       {draft.queued && !outcome.waiting && <Notice tone="warn">This report is waiting to be sent.</Notice>}
       {unsaved && (
         <Notice tone="bad" title="Not saved on this phone">
-          The phone's storage is full or blocked. Keep this screen open until the report is sent.
+          The phone's storage is full or blocked, so nothing will be resent for you. Keep this screen open and press Send again until it is received.
         </Notice>
       )}
       {changed && <Notice tone="warn">You changed a saved report. Press Send again.</Notice>}

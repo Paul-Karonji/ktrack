@@ -43,6 +43,29 @@ describe('conflict resolution', () => {
     expect(res.status).toBe(409);
   });
 
+  it('can resolve a conflict that started after one report was already accepted', async () => {
+    const f = await fixture();
+    const [a, b, c] = await observers(f, 3);
+    const first = (await submit(f, a, [10])).data;
+    const second = (await submit(f, b, [10])).data;
+    await f.admin.patch(`/api/admin/submissions/${first.id}/review`, { status: 'VALID', comment: 'Checked' });
+    const third = (await submit(f, c, [11])).data;
+    expect((await openConflict(f)).submissions.map((r: any) => r.id).sort()).toEqual([first.id, second.id, third.id].sort());
+    expect((await resolve(f, first.id)).status).toBe(200);
+    expect(await statuses(f)).toMatchObject({ [second.id]: 'VALID', [third.id]: 'INVALID' });
+  });
+
+  it('does not bring back an original when an already replaced correction is rejected', async () => {
+    const f = await fixture();
+    const [a] = await observers(f, 1);
+    const first = (await submit(f, a, [1])).data;
+    const second = (await submit(f, a, [2], { correctsId: first.id })).data;
+    const third = (await submit(f, a, [3], { correctsId: second.id })).data;
+    await f.admin.patch(`/api/admin/submissions/${second.id}/review`, { status: 'INVALID', comment: 'Old screen' });
+    expect(await statuses(f)).toEqual({ [first.id]: 'SUPERSEDED', [second.id]: 'INVALID', [third.id]: 'VALID' });
+    expect((await results(f)).total).toBe(3);
+  });
+
   it('can reject every report', async () => {
     const { f } = await disputed();
     await resolve(f, null, 'Photos unreadable');

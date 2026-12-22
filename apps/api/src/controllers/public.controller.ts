@@ -122,7 +122,8 @@ export class PublicController {
         pollingStationId: stationId,
         contestId: q.contestId,
         status: { in: ['VALID', 'CONFLICT', 'SUPERSEDED'] },
-        observer: { status: { notIn: ['SUSPENDED', 'REJECTED'] } },
+        // A suspended observer's report stays visible only if it was checked and counts.
+        OR: [{ observer: { status: { notIn: ['SUSPENDED', 'REJECTED'] } } }, { reviewedAt: { not: null } }],
       },
       include: submissionInclude,
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
