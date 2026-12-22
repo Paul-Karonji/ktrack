@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
+  Req,
   ServiceUnavailableException,
   Sse,
   StreamableFile,
@@ -14,6 +15,7 @@ import {
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { Contest, ContestResults, Page, PageSchema, Station, StationDetail, StationResult, Verification } from '@votewatch/shared';
 import { sha256, submissionHash } from '@votewatch/shared/server';
+import type { Request } from 'express';
 import type { Observable } from 'rxjs';
 import { z } from 'zod';
 import { config } from '../config';
@@ -58,7 +60,7 @@ export class PublicController {
     return {
       status: 'ok',
       streams: this.events.openStreams,
-      ...(config.NODE_ENV === 'test' ? { memory: process.memoryUsage().heapUsed } : {}),
+      ...(config.NODE_ENV === 'test' ? { memory: (globalThis.gc?.(), process.memoryUsage().heapUsed) } : {}),
     };
   }
 
@@ -115,9 +117,15 @@ export class PublicController {
     const found = stations.find((s) => s.station.id === stationId);
     if (!found) throw new NotFoundException('No reports for this station yet');
     const evidence = await this.db.submission.findMany({
-      where: { pollingStationId: stationId, contestId: q.contestId },
+      // Rejected and duplicate reports are not published.
+      where: {
+        pollingStationId: stationId,
+        contestId: q.contestId,
+        status: { in: ['VALID', 'CONFLICT', 'SUPERSEDED'] },
+        observer: { status: { notIn: ['SUSPENDED', 'REJECTED'] } },
+      },
       include: submissionInclude,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
       take: 100,
     });
     return {
@@ -167,7 +175,7 @@ export class PublicController {
 
   @SkipThrottle()
   @Sse('tallies/stream')
-  stream(): Observable<MessageEvent> {
-    return this.events.stream();
+  stream(@Req() req: Request): Observable<MessageEvent> {
+    return this.events.stream(config.TRUST_PROXY > 0 ? (req.ip ?? null) : null);
   }
 }

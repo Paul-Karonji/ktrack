@@ -7,6 +7,8 @@ export interface GroupSubmission {
   status: SubmissionStatus;
   /** An administrator decided this one; automation never changes it. */
   reviewed: boolean;
+  /** Filed by a suspended or rejected observer and never reviewed. */
+  excluded?: boolean;
   entries: { candidateId: string; votes: number }[];
 }
 
@@ -18,7 +20,7 @@ export function fingerprint(s: Pick<GroupSubmission, 'entries'>): string {
     .join(',');
 }
 
-const isActive = (s: GroupSubmission) => s.status === 'VALID' || s.status === 'CONFLICT';
+export const isActive = (s: GroupSubmission) => !s.excluded && (s.status === 'VALID' || s.status === 'CONFLICT');
 const isAccepted = (s: GroupSubmission) => s.reviewed && s.status === 'VALID';
 
 export function evaluate(subs: GroupSubmission[]): {

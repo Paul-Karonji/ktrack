@@ -6,7 +6,7 @@ import { FormEvent, useState } from 'react';
 import { PASSWORD_MIN, SessionUser, USERNAME_HINT } from '@votewatch/shared';
 import { api, errorText, safeNext } from '@/lib/api';
 import { homeFor, useSession } from '@/lib/auth';
-import { Button, Field, Notice } from './ui';
+import { Button, Field, Notice, useTitle } from './ui';
 
 export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter();
@@ -18,6 +18,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const signup = mode === 'signup';
+  useTitle(signup ? 'Become an observer' : 'Sign in');
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

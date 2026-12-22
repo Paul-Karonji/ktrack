@@ -9,7 +9,10 @@ export function Providers({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
+          // Offline requests must fail and say so, not pause with nothing to show.
+          mutations: { networkMode: 'always' },
           queries: {
+            networkMode: 'always',
             staleTime: 15_000,
             // Retry lost connections, not refusals.
             retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),

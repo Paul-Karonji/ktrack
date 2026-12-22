@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Radio, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Contest, ContestResults } from '@votewatch/shared';
 import { api } from '@/lib/api';
 import { useLiveUpdates } from '@/lib/live';
@@ -48,7 +48,7 @@ export function Totals({ contestId }: { contestId: string }) {
     queryFn: () => api<ContestResults>(`/results?contestId=${contestId}`),
   });
   if (query.isLoading) return <Loading label="Loading the tally" rows={2} />;
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  if (query.isError && !query.data) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const data = query.data!;
   const { confirmed, verified, unconfirmed, disputed } = data.stations;
   if (!confirmed && !verified && !unconfirmed && !disputed) {
@@ -57,12 +57,19 @@ export function Totals({ contestId }: { contestId: string }) {
   return (
     <section aria-label={`${data.contest.name} totals`} className="sheet p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2>{data.contest.name}</h2>
+        <div>
+          <h2>{data.contest.name}</h2>
+          <p className="num text-sm text-muted">
+            Partial: {confirmed + verified + unconfirmed} of {data.stationCount} stations counted. As of{' '}
+            {new Date(query.dataUpdatedAt).toLocaleTimeString()}
+          </p>
+        </div>
         <p className="num">
           <strong className="text-2xl">{data.totalVotes.toLocaleString()}</strong> votes counted
         </p>
       </div>
-      <ol>
+      {data.totalVotes === 0 && <p className="mb-2 font-semibold text-warn">Nothing is counted yet: the reports so far are disputed.</p>}
+      <ol hidden={data.totalVotes === 0}>
         {data.candidates.map((c) => (
           <li key={c.candidateId} className="border-t border-rule py-2">
             <div className="flex items-baseline justify-between gap-3">
@@ -97,6 +104,13 @@ export function Totals({ contestId }: { contestId: string }) {
 export function useContestChoice() {
   const contests = useContests();
   const [chosen, setChosen] = useState('');
-  const contestId = chosen || contests.data?.[0]?.id || '';
-  return { contests, contestId, setContestId: setChosen };
+  // Read after mounting, so the page can still be prerendered.
+  useEffect(() => setChosen(new URLSearchParams(window.location.search).get('contest') ?? ''), []);
+  const choose = (id: string) => {
+    setChosen(id);
+    window.history.replaceState(null, '', `?contest=${id}`);
+  };
+  const known = contests.data?.some((c) => c.id === chosen);
+  const contestId = (known ? chosen : contests.data?.[0]?.id) || '';
+  return { contests, contestId, setContestId: choose };
 }

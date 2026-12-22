@@ -1,9 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { createHmac } from 'node:crypto';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PASSWORD, Client, admin, body, fixture, jpeg, observer, observers, signup, submit } from '../helpers';
+import { PASSWORD, Client, admin, body, fixture, observer, observers, photo, signup, submit } from '../helpers';
 import { startApi, testEnv } from '../server';
 
 const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DB_URL! } } });
@@ -105,6 +106,31 @@ describe('passwords', () => {
     expect((await new Client().login(who.username, PASSWORD)).status).toBe(429);
   });
 
+  it('cannot be used by a stranger to lock someone out', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), TRUST_PROXY: '1' });
+    try {
+      const owner = await signup();
+      const phone = new Client(api.url);
+      expect((await phone.login(owner.username, PASSWORD)).status).toBe(200);
+      const from = (address: string, password: string, client = new Client(api.url)) =>
+        client.request('/api/auth/login', {
+          method: 'POST',
+          body: { username: owner.username, password },
+          headers: { 'x-forwarded-for': address },
+        });
+      // One address runs out of tries; another is unaffected.
+      for (let i = 0; i < 6; i++) await from('10.0.0.1', 'wrong-password');
+      expect((await from('10.0.0.1', PASSWORD)).status).toBe(429);
+      expect((await from('10.0.0.2', PASSWORD)).status).toBe(200);
+      // Guessing spread over many addresses pauses the account for strangers only.
+      for (let a = 10; a < 21; a++) for (let i = 0; i < 5; i++) await from(`10.0.1.${a}`, 'wrong-password');
+      expect((await from('10.0.2.1', PASSWORD)).status).toBe(429);
+      expect((await from('10.0.2.2', PASSWORD, phone)).status).toBe(200);
+    } finally {
+      api.process.kill();
+    }
+  }, 120_000);
+
   it('resets through a one-time password that must be changed', async () => {
     const boss = await admin();
     const who = await signup();
@@ -129,7 +155,9 @@ describe('evidence and records', () => {
   it('accepts only real images up to 5 MB, judged by their bytes', async () => {
     const who = await observer(await fixture());
     expect((await who.upload(Buffer.from('<svg onload=alert(1)>'))).status).toBe(400);
-    expect((await who.upload(jpeg(5 * 1024 * 1024 + 1))).status).toBe(413);
+    expect((await who.upload(Buffer.alloc(5 * 1024 * 1024 + 1))).status).toBe(413);
+    // Right magic bytes, but not a picture.
+    expect((await who.upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]))).status).toBe(400);
   });
 
   it('only accepts the observer’s own unused upload', async () => {
@@ -145,6 +173,40 @@ describe('evidence and records', () => {
     expect((await a.post('/api/submissions', { ...(await body(f, a, [5])), photoUrl: 'https://evil.example/x.jpg' })).status).toBe(400);
   });
 
+  it('strips camera metadata from stored photos', async () => {
+    const who = await observer(await fixture());
+    const withGps = await sharp(photo(32))
+      .withExif({ IFD3: { GPSLatitudeRef: 'S', GPSLatitude: '1/1 17/1 0/1' } })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(withGps).metadata()).exif).toBeDefined();
+    const uploaded = (await who.upload(withGps)).data;
+    const row = await db.photo.findUniqueOrThrow({ where: { id: uploaded.id } });
+    const stored = readFileSync(path.join(process.env.TEST_PHOTO_DIR!, row.key));
+    expect((await sharp(stored).metadata()).exif).toBeUndefined();
+  });
+
+  it('refuses the same picture from a second observer', async () => {
+    const f = await fixture();
+    const [a, b] = await observers(f, 2);
+    const picture = photo(32);
+    const first = (await a.upload(picture)).data.id;
+    expect((await submit(f, a, [5], { photoId: first })).status).toBe(201);
+    const copied = (await b.upload(picture)).data.id;
+    expect((await submit(f, b, [5], { photoId: copied })).status).toBe(400);
+  });
+
+  it('does not publish rejected reports', async () => {
+    const f = await fixture();
+    const [a, b] = await observers(f, 2);
+    await submit(f, a, [5]);
+    const bad = (await submit(f, b, [5])).data;
+    await f.admin.patch(`/api/admin/submissions/${bad.id}/review`, { status: 'INVALID', comment: 'Abusive photo' });
+    const shown = (await new Client().get(`/api/results/stations/${f.stationId}?contestId=${f.contestId}`)).data.evidence;
+    expect(shown.map((r: any) => r.id)).not.toContain(bad.id);
+    expect(shown).toHaveLength(1);
+  });
+
   it('detects a photo replaced in storage', async () => {
     const f = await fixture();
     const who = await observer(f);
@@ -155,7 +217,7 @@ describe('evidence and records', () => {
     const row = await db.photo.findUniqueOrThrow({ where: { id: report.photo.id } });
     const pending = await body(f, who, [6], { correctsId: report.id });
     const next = await db.photo.findUniqueOrThrow({ where: { id: pending.photoId } });
-    for (const photo of [row, next]) writeFileSync(path.join(process.env.TEST_PHOTO_DIR!, photo.key), jpeg());
+    for (const stored of [row, next]) writeFileSync(path.join(process.env.TEST_PHOTO_DIR!, stored.key), photo());
 
     expect((await new Client().get(`/api/submissions/${report.id}/verify`)).data.photoIntact).toBe(false);
     expect((await who.post('/api/submissions', pending)).status).toBe(409);
@@ -247,6 +309,7 @@ describe('rate limits and configuration', () => {
     ['a short secret', { JWT_SECRET: 'short' }, 'JWT_SECRET'],
     ['the example secret', { JWT_SECRET: 'replace-with-a-secure-random-secret-key-32charsmin!' }, 'JWT_SECRET'],
     ['a missing database', { DATABASE_URL: '' }, 'DATABASE_URL'],
+    ['insecure cookies in production', { NODE_ENV: 'production', COOKIE_SECURE: 'false' }, 'COOKIE_SECURE'],
   ])('refuses to start with %s', async (_, override, name) => {
     await expect(startApi({ ...testEnv(process.env.TEST_DB_URL!), ...override })).rejects.toThrow(name);
   });

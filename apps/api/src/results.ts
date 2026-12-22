@@ -40,9 +40,10 @@ export class Results {
   private async compute(contest: { id: string; name: string; candidates: { id: string; name: string }[] }): Promise<Computed> {
     const rows = await this.db.submission.findMany({
       where: { contestId: contest.id, status: { in: ['VALID', 'CONFLICT'] } },
-      include: { entries: true, pollingStation: true },
+      include: { entries: true, pollingStation: true, observer: { select: { status: true } } },
       orderBy: { createdAt: 'asc' },
     });
+    const stationCount = await this.db.pollingStation.count({ where: { active: true } });
     const byStation = Map.groupBy(rows, (r) => r.pollingStationId);
     const names = new Map(contest.candidates.map((c) => [c.id, c.name]));
     const totals = new Map<string, number>(contest.candidates.map((c) => [c.id, 0]));
@@ -77,6 +78,7 @@ export class Results {
       }))
       .sort((a, b) => b.votes - a.votes || a.candidateName.localeCompare(b.candidateName));
 
-    return { results: { contest: { id: contest.id, name: contest.name }, totalVotes, stations: counts, candidates }, stations };
+    const header = { contest: { id: contest.id, name: contest.name }, totalVotes, stationCount };
+    return { results: { ...header, stations: counts, candidates }, stations };
   }
 }

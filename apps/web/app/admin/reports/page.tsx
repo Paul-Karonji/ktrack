@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 
 const FILTERS: [string, string][] = [
   ['', 'All'],
-  ['VALID', 'Accepted'],
+  ['VALID', 'Received'],
   ['CONFLICT', 'Disputed'],
   ['SUSPICIOUS', 'Duplicate'],
   ['INVALID', 'Rejected'],
@@ -60,7 +60,7 @@ function Reports() {
       </div>
       {query.isLoading ? (
         <Loading />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title="No reports match" />

@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { FormEvent, useState } from 'react';
 import type { Contest, Page, Station } from '@votewatch/shared';
 import { Button, Empty, ErrorState, Field, Loading, Notice, PageHeader, Pager } from '@/components/ui';
+import { announce } from '@/lib/announce';
 import { api, errorText } from '@/lib/api';
 
 function useSave(onDone?: () => void) {
@@ -20,7 +21,10 @@ function useSave(onDone?: () => void) {
 /** A one-line "name it and add it" form. */
 function AddNamed({ label, path, extra }: { label: string; path: string; extra?: Record<string, string> }) {
   const [name, setName] = useState('');
-  const save = useSave(() => setName(''));
+  const save = useSave(() => {
+    announce(`${name} added`);
+    setName('');
+  });
   return (
     <form
       className="flex flex-wrap items-end gap-2"
@@ -44,14 +48,17 @@ function AddNamed({ label, path, extra }: { label: string; path: string; extra?:
 function Ballot() {
   const query = useQuery({ queryKey: ['admin', 'contests'], queryFn: () => api<Contest[]>('/admin/contests') });
   const save = useSave();
-  const toggle = (path: string, active: boolean) => save.mutate({ path, method: 'PATCH', body: { active: !active } });
+  const toggle = (path: string, active: boolean, what: string) => {
+    if (active && !window.confirm(`${what}? Observers will no longer be able to report it.`)) return;
+    save.mutate({ path, method: 'PATCH', body: { active: !active } }, { onSuccess: () => announce('Saved') });
+  };
   return (
     <section className="space-y-3">
       <h2>Ballot</h2>
       {save.isError && <Notice tone="bad">{errorText(save.error)}</Notice>}
       {query.isLoading ? (
         <Loading rows={2} />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
         query.data!.map((c) => (
@@ -60,7 +67,7 @@ function Ballot() {
               <h3 className="font-bold">
                 {c.name} {!c.active && <span className="text-muted">(closed)</span>}
               </h3>
-              <Button className="btn-secondary" onClick={() => toggle(`/admin/contests/${c.id}`, c.active)}>
+              <Button className="btn-secondary" aria-label={`${c.active ? 'Close' : 'Reopen'} contest ${c.name}`} onClick={() => toggle(`/admin/contests/${c.id}`, c.active, `Close the ${c.name} contest`)}>
                 {c.active ? 'Close contest' : 'Reopen contest'}
               </Button>
             </div>
@@ -68,7 +75,7 @@ function Ballot() {
               {c.candidates.map((k) => (
                 <li key={k.id} className="flex items-center justify-between gap-2 py-1">
                   <span className={k.active ? '' : 'text-muted line-through'}>{k.name}</span>
-                  <Button className="btn-secondary" aria-label={`${k.active ? 'Remove' : 'Restore'} ${k.name}`} onClick={() => toggle(`/admin/candidates/${k.id}`, k.active)}>
+                  <Button className="btn-secondary" aria-label={`${k.active ? 'Remove' : 'Restore'} ${k.name}`} onClick={() => toggle(`/admin/candidates/${k.id}`, k.active, `Remove ${k.name} from the ballot`)}>
                     {k.active ? 'Remove' : 'Restore'}
                   </Button>
                 </li>
@@ -95,7 +102,10 @@ function Stations() {
     queryFn: () => api<Page<Station>>(`/admin/stations?page=${page}`),
     placeholderData: keepPreviousData,
   });
-  const add = useSave(() => setForm(BLANK));
+  const add = useSave(() => {
+    setForm(BLANK);
+    announce('Station added');
+  });
   const toggle = useSave();
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -129,7 +139,7 @@ function Stations() {
       {toggle.isError && <Notice tone="bad">{errorText(toggle.error)}</Notice>}
       {query.isLoading ? (
         <Loading rows={2} />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title="No stations yet" />
@@ -144,13 +154,29 @@ function Stations() {
                     {[s.ward, s.county, s.registeredVoters && `${s.registeredVoters.toLocaleString()} voters`].filter(Boolean).join(' · ')}
                   </p>
                 </div>
-                <Button
-                  className="btn-secondary"
-                  aria-label={`${s.active ? 'Close' : 'Reopen'} ${s.name}`}
-                  onClick={() => toggle.mutate({ path: `/admin/stations/${s.id}`, method: 'PATCH', body: { active: !s.active } })}
-                >
-                  {s.active ? 'Close' : 'Reopen'}
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    className="btn-secondary"
+                    aria-label={`Change registered voters for ${s.name}`}
+                    onClick={() => {
+                      const value = window.prompt(`Registered voters at ${s.name}`, String(s.registeredVoters ?? ''));
+                      if (value === null || !/^\d{1,7}$/.test(value.trim())) return;
+                      toggle.mutate({ path: `/admin/stations/${s.id}`, method: 'PATCH', body: { registeredVoters: Number(value) } }, { onSuccess: () => announce('Saved') });
+                    }}
+                  >
+                    Voters
+                  </Button>
+                  <Button
+                    className="btn-secondary"
+                    aria-label={`${s.active ? 'Close' : 'Reopen'} ${s.name}`}
+                    onClick={() => {
+                      if (s.active && !window.confirm(`Close ${s.name}? Its observers can no longer report from it.`)) return;
+                      toggle.mutate({ path: `/admin/stations/${s.id}`, method: 'PATCH', body: { active: !s.active } }, { onSuccess: () => announce('Saved') });
+                    }}
+                  >
+                    {s.active ? 'Close' : 'Reopen'}
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

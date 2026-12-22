@@ -10,9 +10,12 @@ export function toGroupSubmission(row: {
   observerId: string;
   status: GroupSubmission['status'];
   reviewedAt: Date | null;
+  observer: { status: string };
   entries: { candidateId: string; votes: number }[];
 }): GroupSubmission {
-  return { id: row.id, observerId: row.observerId, status: row.status, reviewed: row.reviewedAt !== null, entries: row.entries };
+  const reviewed = row.reviewedAt !== null;
+  const excluded = !reviewed && (row.observer.status === 'SUSPENDED' || row.observer.status === 'REJECTED');
+  return { id: row.id, observerId: row.observerId, status: row.status, reviewed, excluded, entries: row.entries };
 }
 
 /**
@@ -30,7 +33,7 @@ export class Groups {
   load(tx: Tx, stationId: string, contestId: string) {
     return tx.submission.findMany({
       where: { pollingStationId: stationId, contestId },
-      include: { entries: true },
+      include: { entries: true, observer: { select: { status: true } } },
       orderBy: { createdAt: 'asc' },
     });
   }

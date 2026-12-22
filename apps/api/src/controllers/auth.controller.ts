@@ -7,22 +7,24 @@ import {
   HttpCode,
   HttpException,
   Post,
+  Req,
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import * as bcrypt from 'bcrypt';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ChangePasswordSchema, LoginSchema, SessionUser, SignupSchema } from '@votewatch/shared';
 import { z } from 'zod';
 import { config } from '../config';
 import { Audit } from '../common/audit';
 import { AllowBeforePasswordChange, CurrentUser, Public, Sessions } from '../common/auth';
 import { ZodPipe } from '../common/http';
+import { LOCK_MINUTES, LoginGate } from '../common/login-gate';
 import { Db, isUniqueViolation } from '../common/prisma';
 
-const MAX_ATTEMPTS = 5;
-const LOCK_MINUTES = 15;
+/** Failures from all addresses together before the account itself pauses. */
+const ACCOUNT_ATTEMPTS = 50;
 export const BCRYPT_ROUNDS = 12;
 // Compared against when the username does not exist, to even out timing.
 const DUMMY_HASH = bcrypt.hashSync('no-such-account', BCRYPT_ROUNDS);
@@ -34,6 +36,7 @@ export class AuthController {
     private readonly db: Db,
     private readonly sessions: Sessions,
     private readonly audit: Audit,
+    private readonly gate: LoginGate,
   ) {}
 
   /** New accounts stay PENDING until an administrator approves them. */
@@ -65,25 +68,29 @@ export class AuthController {
   @HttpCode(200)
   async login(
     @Body(new ZodPipe(LoginSchema)) body: z.output<typeof LoginSchema>,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
+    const address = req.ip ?? '';
+    const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
+    if (!this.gate.enter(body.username, address)) throw locked();
+    const refused = () =>
+      this.gate.isExhausted(body.username, address) ? locked() : new UnauthorizedException('Wrong username or password');
+
     const found = await this.db.user.findUnique({ where: { username: body.username } });
     if (!found) {
       await bcrypt.compare(body.password, DUMMY_HASH);
-      throw new UnauthorizedException('Wrong username or password');
+      throw refused();
     }
-    const locked = () => new HttpException(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
-    if (found.lockedUntil && found.lockedUntil > new Date()) throw locked();
-
-    // Count the attempt before checking it, so parallel guesses cannot slip past.
-    const { failedLogins } = await this.db.user.update({
-      where: { id: found.id },
-      data: { failedLogins: { increment: 1 }, ...(found.lockedUntil ? { lockedUntil: null } : {}) },
-    });
-    if (failedLogins > MAX_ATTEMPTS) throw locked();
+    // A second, much higher limit stops guessing spread over many addresses. A
+    // device that has signed in before is exempt, so nobody can be locked out
+    // of their own phone by a stranger.
+    const known = this.sessions.knownDevice(req, found.id);
+    if (!known && found.lockedUntil && found.lockedUntil > new Date()) throw locked();
 
     if (!(await bcrypt.compare(body.password, found.passwordHash))) {
-      if (failedLogins === MAX_ATTEMPTS) {
+      const { failedLogins } = await this.db.user.update({ where: { id: found.id }, data: { failedLogins: { increment: 1 } } });
+      if (failedLogins >= ACCOUNT_ATTEMPTS) {
         await this.db.tx(async (tx) => {
           await tx.user.update({
             where: { id: found.id },
@@ -91,16 +98,17 @@ export class AuthController {
           });
           await this.audit.append(tx, { actorId: null, action: 'LOGIN_LOCKED', targetType: 'User', targetId: found.id });
         });
-        throw locked();
       }
-      throw new UnauthorizedException('Wrong username or password');
+      throw refused();
     }
 
+    this.gate.clear(found.username);
     await this.db.user.update({ where: { id: found.id }, data: { failedLogins: 0, lockedUntil: null } });
     if (found.status === 'SUSPENDED' || found.status === 'REJECTED') {
       throw new ForbiddenException('This account has been disabled. Contact your coordinator');
     }
     this.sessions.start(res, found.id, found.tokenVersion);
+    this.sessions.rememberDevice(res, found.id);
     const { id, username, role, status, mustChangePassword } = found;
     return { id, username, role, status, mustChangePassword };
   }

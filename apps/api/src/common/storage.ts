@@ -2,18 +2,31 @@ import { Injectable } from '@nestjs/common';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { config } from '../config';
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
-/** Identifies the image from its bytes; the client's declared type is ignored. */
-export function sniffImage(bytes: Buffer): { mime: string; ext: string } | null {
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
-  if (bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return { mime: 'image/png', ext: 'png' };
-  if (bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') {
-    return { mime: 'image/webp', ext: 'webp' };
+const MAX_EDGE = 2000;
+
+/**
+ * Decodes and re-encodes, so only real pictures are stored and camera metadata
+ * (including GPS position) never reaches the public. Null if not an image.
+ */
+export async function cleanImage(bytes: Buffer): Promise<Buffer | null> {
+  try {
+    const image = sharp(bytes, { limitInputPixels: 50_000_000, failOn: 'error' });
+    const { format } = await image.metadata();
+    if (format !== 'jpeg' && format !== 'png' && format !== 'webp') return null;
+    return await image
+      .rotate()
+      .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /**

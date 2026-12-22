@@ -54,7 +54,9 @@ export const SubmissionSchema = z
 
 const comment = text(3, 500);
 export const ReviewSchema = z.object({ status: z.enum(['VALID', 'SUSPICIOUS', 'INVALID']), comment }).strict();
-export const ResolveSchema = z.object({ acceptedSubmissionId: id.nullable(), comment }).strict();
+export const ResolveSchema = z
+  .object({ acceptedSubmissionId: id.nullable(), comment, seenSubmissionIds: z.array(id).min(1).max(500) })
+  .strict();
 
 export const PageSchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),

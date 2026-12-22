@@ -40,11 +40,12 @@ import { z } from 'zod';
 import { Audit } from '../common/audit';
 import { CurrentUser, RequireRole } from '../common/auth';
 import { Events } from '../common/events';
+import { LoginGate } from '../common/login-gate';
 import { ZodPipe } from '../common/http';
 import { Db, Tx, isUniqueViolation } from '../common/prisma';
 import { Storage } from '../common/storage';
 import { Groups, toGroupSubmission } from '../groups';
-import { fingerprint } from '../rules';
+import { fingerprint, isActive } from '../rules';
 import { submissionInclude, toStation, toSubmission } from '../serialize';
 import { BCRYPT_ROUNDS } from './auth.controller';
 
@@ -85,6 +86,7 @@ export class AdminController {
     private readonly groups: Groups,
     private readonly events: Events,
     private readonly storage: Storage,
+    private readonly gate: LoginGate,
   ) {}
 
   /** Runs a change and its audit entry in one transaction. */
@@ -151,12 +153,23 @@ export class AdminController {
     @Body(new ZodPipe(ObserverStatusSchema)) body: z.output<typeof ObserverStatusSchema>,
   ) {
     await this.observerOrThrow(id);
-    await this.audited(admin, `OBSERVER_${body.status}`, 'User', {}, (tx) =>
-      tx.user.update({
+    const groups = await this.db.submission.findMany({
+      where: { observerId: id },
+      distinct: ['pollingStationId', 'contestId'],
+      select: { pollingStationId: true, contestId: true },
+      orderBy: [{ pollingStationId: 'asc' }, { contestId: 'asc' }],
+    });
+    await this.db.tx(async (tx) => {
+      // Every group lock first, in a fixed order, then the audit lock.
+      for (const g of groups) await this.groups.lock(tx, g.pollingStationId, g.contestId);
+      await tx.user.update({
         where: { id },
         data: { status: body.status, ...(body.status === 'APPROVED' ? {} : { tokenVersion: { increment: 1 } }) },
-      }),
-    );
+      });
+      await this.audit.append(tx, { actorId: admin.id, action: `OBSERVER_${body.status}`, targetType: 'User', targetId: id });
+      for (const g of groups) await this.groups.settle(tx, g.pollingStationId, g.contestId, admin.id);
+    });
+    this.events.tallyUpdated(null);
     return { id, status: body.status };
   }
 
@@ -173,6 +186,7 @@ export class AdminController {
         data: { passwordHash, mustChangePassword: true, failedLogins: 0, lockedUntil: null, tokenVersion: { increment: 1 } },
       }),
     );
+    this.gate.clear((await this.db.user.findUniqueOrThrow({ where: { id } })).username);
     return { temporaryPassword };
   }
 
@@ -359,7 +373,9 @@ export class AdminController {
       await this.groups.lock(tx, stationId, contestId);
       const group = await this.groups.load(tx, stationId, contestId);
       const current = group.find((s) => s.id === id)!;
-      if (current.status === 'SUPERSEDED') throw new ConflictException('This report was replaced by a correction');
+      if (current.status === 'SUPERSEDED' && body.status === 'VALID') {
+        throw new ConflictException('This report was replaced by a correction');
+      }
       if (body.status === 'VALID') {
         const other = group.find((s) => s.id !== id && s.reviewedAt && s.status === 'VALID');
         if (other && fingerprint(other) !== fingerprint(current)) {
@@ -376,6 +392,13 @@ export class AdminController {
           reviewedAt: new Date(),
         },
       });
+      // Rejecting a correction brings back the report it replaced.
+      if (body.status !== 'VALID' && current.correctsId) {
+        const original = group.find((s) => s.id === current.correctsId);
+        if (original && original.status === 'SUPERSEDED' && !original.reviewedAt) {
+          await tx.submission.update({ where: { id: original.id }, data: { status: 'VALID', statusReason: null } });
+        }
+      }
       await this.audit.append(tx, {
         actorId: admin.id,
         action: 'SUBMISSION_REVIEWED',
@@ -441,7 +464,12 @@ export class AdminController {
       const fresh = await tx.conflict.findUniqueOrThrow({ where: { id }, include: { members: true } });
       if (fresh.resolvedAt) throw new ConflictException('This conflict is already resolved');
       const group = await this.groups.load(tx, stationId, contestId);
-      const active = group.filter((s) => s.status === 'VALID' || s.status === 'CONFLICT');
+      const active = group.filter((s) => isActive(toGroupSubmission(s)));
+      // Never decide on a report the administrator has not been shown.
+      const seen = new Set(body.seenSubmissionIds);
+      if (active.some((s) => !seen.has(s.id))) {
+        throw new ConflictException('A new report arrived for this station. Review it before deciding');
+      }
       const accepted = body.acceptedSubmissionId
         ? active.find((s) => s.id === body.acceptedSubmissionId && fresh.members.some((m) => m.submissionId === s.id))
         : null;

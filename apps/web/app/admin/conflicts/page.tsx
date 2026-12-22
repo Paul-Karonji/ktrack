@@ -39,7 +39,7 @@ export default function ConflictsPage() {
       </div>
       {query.isLoading ? (
         <Loading />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title={state === 'open' ? 'No open conflicts' : 'Nothing has been resolved yet'} />
@@ -96,7 +96,14 @@ export default function ConflictsPage() {
           confirm={deciding.label}
           onClose={() => setDeciding(null)}
           onConfirm={async (comment) => {
-            await api(`/admin/conflicts/${deciding.conflict.id}/resolve`, { method: 'POST', body: { acceptedSubmissionId: deciding.accept, comment } });
+            await api(`/admin/conflicts/${deciding.conflict.id}/resolve`, {
+              method: 'POST',
+              body: {
+                acceptedSubmissionId: deciding.accept,
+                comment,
+                seenSubmissionIds: deciding.conflict.submissions.map((r) => r.id),
+              },
+            });
             await client.invalidateQueries({ queryKey: ['admin'] });
           }}
         />

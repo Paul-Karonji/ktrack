@@ -37,6 +37,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     if (response.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event(SESSION_EXPIRED));
     throw new ApiError(response.status, message);
   }
+  // A captive portal can answer 200 with a web page: that is not the server.
+  if (data === null) throw new ApiError(502, 'The server could not be reached. Try again');
   return data as T;
 }
 
@@ -45,6 +47,8 @@ export const errorText = (error: unknown) =>
 
 /** Only same-site paths may be used as a post-login destination. */
 export function safeNext(value: string | null | undefined, fallback: string): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f]/.test(value)) return fallback;
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return fallback;
+  // Backslashes and control characters can be normalised into a host name.
+  if ([...value].some((c) => c === '\\' || c < ' ')) return fallback;
   return value;
 }

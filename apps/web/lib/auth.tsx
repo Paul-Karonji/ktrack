@@ -30,7 +30,7 @@ export function useSession() {
   return {
     user: query.data ?? null,
     loading: query.isLoading,
-    failed: query.isError,
+    failed: query.isError && query.data === undefined,
     retry: () => void query.refetch(),
     signedIn: (user: SessionUser) => {
       expired = false;
@@ -38,9 +38,15 @@ export function useSession() {
       client.setQueryData(KEY, user);
     },
     signOut: async () => {
-      await api('/auth/logout', { method: 'POST' }).catch(() => {});
+      try {
+        await api('/auth/logout', { method: 'POST' });
+      } catch (error) {
+        // Without the server the cookie stays, so do not pretend to be signed out.
+        if (!(error instanceof ApiError && error.status === 401)) return false;
+      }
       client.clear();
       window.location.assign('/');
+      return true;
     },
   };
 }

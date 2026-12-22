@@ -15,7 +15,7 @@ interface Summary {
 export default function AdminOverview() {
   const query = useQuery({ queryKey: ['admin', 'summary'], queryFn: () => api<Summary>('/admin/summary') });
   if (query.isLoading) return <Loading />;
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  if (query.isError && !query.data) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const s = query.data!;
   const cards = [
     ['Open conflicts', s.openConflicts, '/admin/conflicts'],
@@ -23,7 +23,7 @@ export default function AdminOverview() {
     ['Station requests', s.pendingAssignments, '/admin/observers'],
     ['Duplicate reports', s.submissions.SUSPICIOUS ?? 0, '/admin/reports?status=SUSPICIOUS'],
     ['Rejected reports', s.submissions.INVALID ?? 0, '/admin/reports?status=INVALID'],
-    ['Accepted reports', s.submissions.VALID ?? 0, '/admin/reports?status=VALID'],
+    ['Received reports', s.submissions.VALID ?? 0, '/admin/reports?status=VALID'],
   ] as const;
   return (
     <div>

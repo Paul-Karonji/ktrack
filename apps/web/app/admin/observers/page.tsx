@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useState } from 'react';
 import type { AccountStatus, Assignment, Observer, Page } from '@votewatch/shared';
 import { AccountBadge, Button, Dialog, Empty, ErrorState, Field, Loading, Notice, PageHeader, Pager } from '@/components/ui';
+import { announce } from '@/lib/announce';
 import { api, errorText } from '@/lib/api';
 
 type Change = { path: string; method: string; body?: unknown };
@@ -27,14 +28,17 @@ function Requests() {
     placeholderData: keepPreviousData,
   });
   const change = useChange();
-  const decide = (a: Assignment, status: string) => change.mutate({ path: `/admin/assignments/${a.id}`, method: 'PATCH', body: { status } });
+  const decide = (a: Assignment, status: string) => {
+    if (status === 'REJECTED' && !window.confirm(`Reject ${a.observer?.username}'s request for ${a.station.name}?`)) return;
+    change.mutate({ path: `/admin/assignments/${a.id}`, method: 'PATCH', body: { status } }, { onSuccess: () => announce(`Request ${status.toLowerCase()}`) });
+  };
   return (
     <section>
       <h2 className="mb-3">Station requests</h2>
       {change.isError && <Notice tone="bad">{errorText(change.error)}</Notice>}
       {query.isLoading ? (
         <Loading rows={1} />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title="No requests waiting" />
@@ -47,10 +51,10 @@ function Requests() {
                   <strong>{a.observer?.username}</strong> wants {a.station.name}
                 </p>
                 <div className="flex gap-2">
-                  <Button onClick={() => decide(a, 'APPROVED')} disabled={change.isPending}>
+                  <Button aria-label={`Approve ${a.observer?.username} for ${a.station.name}`} onClick={() => decide(a, 'APPROVED')} disabled={change.isPending}>
                     Approve
                   </Button>
-                  <Button className="btn-danger" onClick={() => decide(a, 'REJECTED')} disabled={change.isPending}>
+                  <Button aria-label={`Reject ${a.observer?.username} for ${a.station.name}`} className="btn-danger" onClick={() => decide(a, 'REJECTED')} disabled={change.isPending}>
                     Reject
                   </Button>
                 </div>
@@ -78,7 +82,7 @@ function Accounts() {
   const [status, setStatus] = useState<AccountStatus | ''>('PENDING');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [temporary, setTemporary] = useState<{ username: string; password: string } | null>(null);
+  const [temporary, setTemporary] = useState<{ password: string } | null>(null);
   const [resetting, setResetting] = useState<Observer | null>(null);
   const query = useQuery({
     queryKey: ['admin', 'observers', status, search, page],
@@ -86,7 +90,7 @@ function Accounts() {
     placeholderData: keepPreviousData,
   });
   const change = useChange();
-  const reset = useChange((data) => setTemporary({ username: resetting!.username, password: (data as { temporaryPassword: string }).temporaryPassword }));
+  const reset = useChange((data) => setTemporary({ password: (data as { temporaryPassword: string }).temporaryPassword }));
   return (
     <section>
       <h2 className="mb-3">Observers</h2>
@@ -128,7 +132,7 @@ function Accounts() {
       {change.isError && <Notice tone="bad">{errorText(change.error)}</Notice>}
       {query.isLoading ? (
         <Loading rows={2} />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title="No observers match" />
@@ -143,11 +147,21 @@ function Accounts() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {ACTIONS[o.status].map(([to, label, style]) => (
-                    <Button key={to} className={style} disabled={change.isPending} onClick={() => change.mutate({ path: `/admin/observers/${o.id}/status`, method: 'PATCH', body: { status: to } })}>
+                    <Button
+                      key={to}
+                      aria-label={`${label} ${o.username}`}
+                      className={style}
+                      disabled={change.isPending}
+                      onClick={() => {
+                        if (style === 'btn-danger' && !window.confirm(`${label} ${o.username}? They are signed out at once and cannot send reports.`)) return;
+                        change.mutate({ path: `/admin/observers/${o.id}/status`, method: 'PATCH', body: { status: to } }, { onSuccess: () => announce(`${o.username}: ${to.toLowerCase()}`) });
+                      }}
+                    >
                       {label}
                     </Button>
                   ))}
                   <Button
+                    aria-label={`Reset password for ${o.username}`}
                     className="btn-secondary"
                     onClick={() => {
                       setResetting(o);
@@ -168,6 +182,8 @@ function Accounts() {
         <Dialog
           title={`Reset password for ${resetting.username}`}
           onClose={() => {
+            if (reset.isPending) return;
+            if (temporary && !window.confirm('Have you passed the password on? It cannot be shown again.')) return;
             setResetting(null);
             setTemporary(null);
           }}
@@ -177,6 +193,12 @@ function Accounts() {
               <p>Give this to the observer in person or over a channel you trust. It is shown only once.</p>
               <p className="my-3 break-all rounded border border-ink p-3 text-center font-mono text-xl">{temporary.password}</p>
               <p className="text-sm text-muted">They must change it when they sign in.</p>
+              <Button
+                className="btn-secondary mt-3 w-full"
+                onClick={() => void navigator.clipboard.writeText(temporary.password).then(() => announce('Password copied'))}
+              >
+                Copy
+              </Button>
             </div>
           ) : (
             <div className="space-y-3">

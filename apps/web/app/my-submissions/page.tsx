@@ -21,7 +21,7 @@ function Mine() {
       <PageHeader title="My reports" intro="Reports cannot be edited. To fix a mistake, send a correction." />
       {query.isLoading ? (
         <Loading />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title="No reports yet" action={<Link href="/submit" className="btn-primary">Report a tally sheet</Link>}>

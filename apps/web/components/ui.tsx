@@ -17,6 +17,7 @@ import type { AccountStatus, Confidence, SubmissionStatus, VoteLine } from '@vot
 import { errorText } from '@/lib/api';
 
 export function PageHeader({ title, intro, actions }: { title: string; intro?: ReactNode; actions?: ReactNode }) {
+  useTitle(title);
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-4">
       <div className="max-w-2xl">
@@ -26,6 +27,13 @@ export function PageHeader({ title, intro, actions }: { title: string; intro?: R
       {actions}
     </header>
   );
+}
+
+/** Each screen names itself, for tabs and screen readers. */
+export function useTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} | VoteWatch`;
+  }, [title]);
 }
 
 const TONES = {
@@ -48,7 +56,7 @@ export function Badge({ tone, icon: Icon, children }: { tone: Tone; icon: typeof
 }
 
 const REPORT: Record<SubmissionStatus, [Tone, typeof Clock, string]> = {
-  VALID: ['ok', CheckCircle2, 'Accepted'],
+  VALID: ['ok', CheckCircle2, 'Received'],
   CONFLICT: ['bad', AlertTriangle, 'Disputed'],
   SUSPICIOUS: ['warn', Copy, 'Duplicate'],
   INVALID: ['bad', Ban, 'Rejected'],
@@ -131,7 +139,14 @@ export function Button({
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; busyLabel?: string }) {
   return (
-    <button type="button" {...props} className={className} disabled={busy || props.disabled}>
+    // aria-disabled keeps keyboard focus on the button while it works.
+    <button
+      type="button"
+      {...props}
+      className={`${className} ${busy ? 'cursor-wait opacity-70' : ''}`}
+      aria-disabled={busy || undefined}
+      onClick={(e) => (busy ? e.preventDefault() : props.onClick?.(e))}
+    >
       {busy && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
       {busy && busyLabel ? busyLabel : children}
     </button>
@@ -168,6 +183,10 @@ export function Field({
 
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // The last item on a page was just dealt with: step back.
+  useEffect(() => {
+    if (page > pages) onPage(pages);
+  }, [page, pages, onPage]);
   if (pages === 1) return null;
   return (
     <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">

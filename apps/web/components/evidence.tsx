@@ -18,10 +18,11 @@ export function VerifyButton({ id }: { id: string }) {
   };
   const r = state.result;
   return (
-    <div role="status" className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button className="btn-secondary" busy={state.busy} busyLabel="Checking…" onClick={() => void run()}>
         Check fingerprint
       </Button>
+      <span role="status" className="flex flex-wrap gap-2">
       {r && (
         <>
           <Badge tone={r.recordIntact ? 'ok' : 'bad'} icon={r.recordIntact ? ShieldCheck : ShieldAlert}>
@@ -32,6 +33,7 @@ export function VerifyButton({ id }: { id: string }) {
           </Badge>
         </>
       )}
+      </span>
       {state.error && <Notice tone="bad">{state.error}</Notice>}
     </div>
   );
@@ -63,7 +65,6 @@ export function ReportCard({
       {report.reviewComment && <p className="mb-2 text-sm">Administrator note: {report.reviewComment}</p>}
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <a href={report.photo.url} target="_blank" rel="noreferrer" className="block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={report.photo.url}
             alt={`Tally sheet photo for ${report.station.name}, ${report.contest.name}`}

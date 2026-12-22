@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import { expect } from 'vitest';
 
 export const base = () => process.env.TEST_API_URL!;
@@ -48,14 +49,35 @@ export class Client {
     return res;
   }
 
-  upload(bytes: Uint8Array = jpeg()) {
+  upload(bytes: Uint8Array = photo()) {
     const form = new FormData();
     form.append('file', new Blob([bytes as BlobPart], { type: 'image/jpeg' }), 'sheet.jpg');
     return this.request('/api/photos', { method: 'POST', form });
   }
 }
 
-export const jpeg = (size = 64) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(size)]);
+/** A real, decodable picture of random noise, different every time. */
+export function photo(edge = 16): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(edge, 0);
+  header.writeUInt32BE(edge, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.concat(Array.from({ length: edge }, () => Buffer.concat([Buffer.from([0]), randomBytes(edge * 3)])));
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 export const PASSWORD = 'correct-horse-battery';
 const unique = () => randomBytes(5).toString('hex');
 
@@ -108,15 +130,16 @@ export async function observers(f: Fixture, n: number): Promise<Client[]> {
   return list;
 }
 
+/** Figures are given for the whole ballot: missing ones are zero. */
 export async function body(f: Fixture, client: Client, votes: number[], extra: Record<string, unknown> = {}) {
-  const photo = await client.upload();
-  expect(photo.status).toBe(201);
+  const uploaded = await client.upload();
+  expect(uploaded.status).toBe(201);
   return {
     clientKey: randomUUID(),
     pollingStationId: f.stationId,
     contestId: f.contestId,
-    photoId: photo.data.id,
-    entries: votes.map((v, i) => ({ candidateId: f.candidates[i], votes: v })),
+    photoId: uploaded.data.id,
+    entries: f.candidates.map((candidateId, i) => ({ candidateId, votes: votes[i] ?? 0 })),
     ...extra,
   };
 }
@@ -134,6 +157,16 @@ export async function results(f: Fixture) {
 export async function openConflict(f: Fixture) {
   const list = (await f.admin.get('/api/admin/conflicts?pageSize=100')).data.items;
   return list.find((c: any) => c.station.id === f.stationId);
+}
+
+/** Resolves the fixture's open conflict, having seen every report in it. */
+export async function resolve(f: Fixture, acceptedSubmissionId: string | null, comment = 'Checked against the sheet') {
+  const conflict = await openConflict(f);
+  return f.admin.post(`/api/admin/conflicts/${conflict.id}/resolve`, {
+    acceptedSubmissionId,
+    comment,
+    seenSubmissionIds: conflict.submissions.map((s: any) => s.id),
+  });
 }
 
 export async function statuses(f: Fixture): Promise<Record<string, string>> {

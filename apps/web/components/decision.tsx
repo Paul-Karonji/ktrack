@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, ReactNode, useState } from 'react';
+import { announce } from '@/lib/announce';
 import { errorText } from '@/lib/api';
 import { Button, Dialog, Field, Notice } from './ui';
 
@@ -25,6 +26,7 @@ export function DecisionDialog({
     setState({ busy: true });
     try {
       await onConfirm(comment);
+      announce(`${confirm}: done`);
       onClose();
     } catch (e) {
       setState({ error: errorText(e) });

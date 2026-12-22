@@ -37,7 +37,7 @@ function Stations({ contestId }: { contestId: string }) {
       </Field>
       {query.isLoading ? (
         <Loading />
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
         <Empty title={search ? 'No station matches that search' : 'No station has reported yet'} />
@@ -72,7 +72,7 @@ export default function ResultsPage() {
       <PageHeader title="Unofficial tally" intro="One set of figures is counted per station. Disputed stations are left out." actions={<LiveFlag />} />
       {contests.isLoading ? (
         <Loading />
-      ) : contests.isError ? (
+      ) : contests.isError && !contests.data ? (
         <ErrorState error={contests.error} retry={() => void contests.refetch()} />
       ) : !contestId ? (
         <Empty title="No contest has been set up yet" />

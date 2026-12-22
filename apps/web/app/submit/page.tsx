@@ -8,12 +8,12 @@ import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from 'r
 import type { Contest, Page, SessionUser, Station, Submission } from '@votewatch/shared';
 import { Guard } from '@/components/guard';
 import { useContests } from '@/components/results-view';
-import { Button, Empty, ErrorState, Field, Loading, Notice, PageHeader, ReportBadge } from '@/components/ui';
+import { Button, Dialog, Empty, ErrorState, Field, Loading, Notice, PageHeader, ReportBadge, VoteTable } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Draft, deleteDraft, draftKey, getDraft, listDrafts, saveDraft } from '@/lib/drafts';
 import { compressPhoto } from '@/lib/image';
 import { useAssignments } from '@/lib/queries';
-import { sendDraft } from '@/lib/send';
+import { SENT_EVENT, SendResult, isSending, sendDraft } from '@/lib/send';
 
 function useDrafts(userId: string) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -72,7 +72,6 @@ function PhotoPicker({ photo, keep, onPick, disabled }: { photo: Blob | null; ke
   return (
     <div>
       {shown && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={shown} alt="The tally sheet you are about to send" className="mb-3 max-h-80 w-full rounded border border-rule bg-paper object-contain" />
       )}
       <div className="flex flex-wrap gap-2">
@@ -106,9 +105,14 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ report?: Submission; waiting?: boolean; refused?: string }>({});
-  const station = stations.find((s) => s.id === stationId)!;
-  const contest = contests.find((c) => c.id === contestId)!;
-  const key = draftKey(user.id, stationId, contestId);
+  const [reviewing, setReviewing] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const receipt = useRef<HTMLHeadingElement>(null);
+  useEffect(() => receipt.current?.focus(), [outcome.report]);
+  // The station or contest of an old report may no longer be open.
+  const station = stations.find((s) => s.id === stationId) ?? stations[0];
+  const contest = contests.find((c) => c.id === contestId) ?? contests[0];
+  const key = draftKey(user.id, station.id, contest.id, original?.id ?? null);
 
   const fresh = useCallback(
     (): Draft => ({
@@ -150,16 +154,33 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
   }, [key, originalId]);
 
   // A queued report may be sent in the background while this screen is open.
-  const stillSaved = drafts.some((d) => d.key === key);
   useEffect(() => {
-    if (outcome.waiting && !stillSaved) {
-      setOutcome({});
-      setDraft(fresh());
-      void client.invalidateQueries({ queryKey: ['mine'] });
-    }
-  }, [stillSaved, outcome.waiting, fresh, client]);
+    const onSent = (event: Event) => {
+      const { key: sentKey, result } = (event as CustomEvent<{ key: string; result: SendResult }>).detail;
+      if (sentKey !== key) return;
+      setBusy(false);
+      if (result.state === 'sent') {
+        setOutcome({ report: result.report });
+        setDraft(freshRef.current());
+        void client.invalidateQueries({ queryKey: ['mine'] });
+      } else if (result.state === 'refused') {
+        setDraft((old) => old && { ...old, queued: false });
+        setOutcome({ refused: result.message });
+      } else {
+        setDraft((old) => old && { ...old, queued: true });
+        setOutcome({ waiting: true });
+      }
+    };
+    window.addEventListener(SENT_EVENT, onSent);
+    return () => window.removeEventListener(SENT_EVENT, onSent);
+  }, [key, client]);
 
   const change = (patch: Partial<Draft>) => {
+    // Editing while this report is on its way would file a second one.
+    if (isSending(key)) return;
+    // A photo still being prepared must not land on another station's draft.
+    if (patch.photo && draft?.key !== key) return;
+    if (draft?.queued) setChanged(true);
     setDraft((old) => {
       // Edited figures are a new report as far as retries are concerned.
       const next = { ...old!, ...patch, queued: false, error: null, clientKey: old!.queued ? crypto.randomUUID() : old!.clientKey };
@@ -170,6 +191,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
   };
 
   if (!draft) return <Loading label="Opening your draft" rows={2} />;
+  const locked = busy || isSending(key);
 
   const candidates = contest.candidates;
   const total = candidates.reduce((sum, c) => sum + (Number(draft.votes[c.id]) || 0), 0);
@@ -177,20 +199,22 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
   const hasPhoto = !!draft.photo || !!draft.photoId;
   const over = station.registeredVoters !== null && total > station.registeredVoters;
 
-  const submit = async (event: FormEvent) => {
+  const ready = () => ({
+    ...draft,
+    votes: Object.fromEntries(candidates.map((c) => [c.id, draft.votes[c.id]])),
+    stationName: station.name,
+    contestName: contest.name,
+  });
+  // Nothing leaves the phone until the figures have been looked at again.
+  const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (filled && hasPhoto) setReviewing(true);
+  };
+  const send = async () => {
+    setReviewing(false);
+    setChanged(false);
     setBusy(true);
-    const votes = Object.fromEntries(candidates.map((c) => [c.id, draft.votes[c.id]]));
-    const ready = { ...draft, votes, stationName: station.name, contestName: contest.name };
-    const result = await sendDraft(ready);
-    setBusy(false);
-    if (result.state === 'sent') {
-      setOutcome({ report: result.report });
-      void client.invalidateQueries({ queryKey: ['mine'] });
-    } else if (result.state === 'waiting') {
-      setDraft({ ...ready, queued: true });
-      setOutcome({ waiting: true });
-    } else setOutcome({ refused: result.message });
+    await sendDraft(ready());
   };
 
   if (outcome.report) {
@@ -198,7 +222,9 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     return (
       <div role="status" className="sheet p-6 text-center">
         <CheckCircle2 aria-hidden className="mx-auto h-10 w-10 text-accent" />
-        <h2 className="mt-2">Report received</h2>
+        <h2 ref={receipt} tabIndex={-1} className="mt-2">
+          Report received
+        </h2>
         <p className="mt-1">
           {report.station.name}, {report.contest.name}
         </p>
@@ -212,15 +238,21 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
           <Link href="/my-submissions" className="btn-primary">
             See my reports
           </Link>
-          <Button
-            className="btn-secondary"
-            onClick={() => {
-              setOutcome({});
-              setDraft(fresh());
-            }}
-          >
-            Report another
-          </Button>
+          {original ? (
+            <Link href="/submit" className="btn-secondary">
+              Report another
+            </Link>
+          ) : (
+            <Button
+              className="btn-secondary"
+              onClick={() => {
+                setOutcome({});
+                setDraft(fresh());
+              }}
+            >
+              Report another
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -237,22 +269,32 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
                 <span>
                   {d.stationName}, {d.contestName}: {d.error ?? 'waiting for a connection'}
                 </span>
-                <Button
-                  className="btn-secondary"
-                  onClick={() => {
-                    setStationId(d.stationId);
-                    setContestId(d.contestId);
-                  }}
-                >
-                  Open
-                </Button>
+                {d.correctsId ? (
+                  <Link href={`/submit?corrects=${d.correctsId}`} className="btn-secondary">
+                    Open correction
+                  </Link>
+                ) : original ? (
+                  <Link href={`/submit?station=${d.stationId}`} className="btn-secondary">
+                    Open
+                  </Link>
+                ) : (
+                  <Button
+                    className="btn-secondary"
+                    onClick={() => {
+                      setStationId(d.stationId);
+                      setContestId(d.contestId);
+                    }}
+                  >
+                    Open
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         </Notice>
       )}
 
-      <fieldset className="sheet space-y-4 p-4" disabled={busy || !!original}>
+      <fieldset className="sheet space-y-4 p-4" disabled={locked || !!original}>
         <legend className="sr-only">Where</legend>
         <Field label="Polling station">
           {(p) => (
@@ -283,10 +325,10 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
           Photo of the signed sheet
         </h2>
         <p className="mb-3 text-muted">All figures and signatures readable. No faces.</p>
-        <PhotoPicker photo={draft.photo} keep={!draft.photo && original ? original.photo.url : undefined} disabled={busy} onPick={(photo) => change({ photo, photoId: null })} />
+        <PhotoPicker photo={draft.photo} keep={!draft.photo && original ? original.photo.url : undefined} disabled={locked} onPick={(photo) => change({ photo, photoId: null })} />
       </section>
 
-      <fieldset className="sheet p-4" disabled={busy}>
+      <fieldset className="sheet p-4" disabled={locked}>
         <legend className="float-left mb-1 w-full text-lg font-bold">Figures on the sheet</legend>
         <p className="clear-both mb-2 text-muted">Enter every candidate. Write 0 where the sheet shows none.</p>
         {candidates.length === 0 && <Notice tone="warn">This contest has no candidates yet.</Notice>}
@@ -321,19 +363,20 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
 
       {outcome.waiting && (
         <Notice tone="warn" title="Saved on this phone">
-          It has not reached the server yet. It will be sent automatically when the connection returns. Keep this app installed and signed in.
+          It has not reached the server yet. Leave VoteWatch open and signed in and it will be sent when the connection returns. If you close it, open it again when you have signal.
         </Notice>
       )}
       {(outcome.refused ?? draft.error) && <Notice tone="bad" title="Not accepted">{outcome.refused ?? draft.error}</Notice>}
       {draft.queued && !outcome.waiting && <Notice tone="warn">This report is waiting to be sent.</Notice>}
+      {changed && <Notice tone="warn">You changed a saved report. Press Send again.</Notice>}
 
-      <div className="sticky bottom-[4.5rem] z-30 flex gap-2 rounded-lg border border-rule bg-white p-3 shadow-lg md:bottom-3">
+      <div className="z-30 flex gap-2 rounded-lg border border-rule bg-white p-3 shadow-lg [@media(min-height:600px)]:sticky [@media(min-height:600px)]:bottom-[4.5rem] md:[@media(min-height:600px)]:bottom-3">
         <Button type="submit" className="btn-primary flex-1" busy={busy} busyLabel="Sending…" disabled={!filled || !hasPhoto || candidates.length === 0}>
           {outcome.waiting || draft.queued ? 'Try again now' : 'Send report'}
         </Button>
         <Button
           className="btn-secondary"
-          disabled={busy}
+          disabled={locked}
           onClick={() => {
             if (window.confirm('Clear these figures and the photo?')) {
               void deleteDraft(key);
@@ -346,6 +389,18 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
         </Button>
       </div>
       {(!filled || !hasPhoto) && <p className="text-center text-sm text-muted">Add the photo and every figure to send. Your typing is saved.</p>}
+      {reviewing && (
+        <Dialog title="Check against the sheet" onClose={() => setReviewing(false)}>
+          <p className="mb-2 font-semibold">
+            {station.name}, {contest.name}
+          </p>
+          <VoteTable caption="Figures you are about to send" entries={candidates.map((c) => ({ candidateId: c.id, candidateName: c.name, votes: Number(draft.votes[c.id]) }))} />
+          <p className="my-3 text-sm text-muted">A sent report cannot be edited. You can only file a correction.</p>
+          <Button className="btn-primary w-full" onClick={() => void send()}>
+            Figures match, send
+          </Button>
+        </Dialog>
+      )}
     </form>
   );
 }
@@ -364,7 +419,7 @@ function Submit({ user }: { user: SessionUser }) {
     },
   });
 
-  const failed = [assignments, contests, original].find((q) => q.isError);
+  const failed = [assignments, contests, original].find((q) => q.isError && q.data === undefined);
   if (failed) return <ErrorState error={failed.error} retry={() => void failed.refetch()} />;
   if (assignments.isLoading || contests.isLoading || original.isLoading) return <Loading />;
 
@@ -383,7 +438,7 @@ function Submit({ user }: { user: SessionUser }) {
     <div className="mx-auto max-w-2xl">
       <PageHeader
         title={corrects ? 'Correct your report' : 'Report a tally sheet'}
-        intro={corrects ? 'The original stays on record. Your correction replaces it in the count.' : undefined}
+        intro={corrects ? 'The original stays on record. Your correction replaces it unless a coordinator has already decided on it.' : undefined}
       />
       <ReportForm
         key={corrects ?? 'new'}

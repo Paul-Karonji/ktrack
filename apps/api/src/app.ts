@@ -2,7 +2,7 @@ import { ConsoleLogger, Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { config } from './config';
@@ -12,6 +12,8 @@ import { Events } from './common/events';
 import { SafeExceptionFilter, requestLog } from './common/http';
 import { Db } from './common/prisma';
 import { Storage } from './common/storage';
+import { AccountThrottlerGuard } from './common/throttle';
+import { LoginGate } from './common/login-gate';
 import { AdminController } from './controllers/admin.controller';
 import { AuthController } from './controllers/auth.controller';
 import { ObserverController } from './controllers/observer.controller';
@@ -34,9 +36,10 @@ import { Results } from './results';
     Audit,
     Events,
     Sessions,
+    LoginGate,
     Groups,
     Results,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AccountThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })
@@ -46,6 +49,7 @@ export async function createApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new ConsoleLogger({ json: config.NODE_ENV === 'production' }),
     bodyParser: false,
+    forceCloseConnections: true,
   });
   app.useBodyParser('json', { limit: '64kb' });
   app.set('trust proxy', config.TRUST_PROXY);

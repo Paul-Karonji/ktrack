@@ -17,6 +17,8 @@ import { Db } from './prisma';
 
 export const SESSION_COOKIE = 'vw_session';
 export const CSRF_COOKIE = 'vw_csrf';
+const DEVICE_COOKIE = 'vw_device';
+const DEVICE_SECONDS = 90 * 24 * 60 * 60;
 const SESSION_SECONDS = 8 * 60 * 60;
 
 const PUBLIC = 'vw:public';
@@ -40,6 +42,25 @@ export class Sessions {
     const base = { secure: config.cookieSecure, sameSite: 'strict' as const, path: '/', maxAge: SESSION_SECONDS * 1000 };
     res.cookie(SESSION_COOKIE, token, { ...base, httpOnly: true });
     res.cookie(CSRF_COOKIE, randomBytes(24).toString('base64url'), { ...base, httpOnly: false });
+  }
+
+  /** Marks a browser that has signed in to this account before. Grants nothing by itself. */
+  rememberDevice(res: Response, userId: string): void {
+    res.cookie(DEVICE_COOKIE, this.jwt.sign({ device: userId }, { expiresIn: DEVICE_SECONDS }), {
+      secure: config.cookieSecure,
+      sameSite: 'strict',
+      httpOnly: true,
+      path: '/api/auth',
+      maxAge: DEVICE_SECONDS * 1000,
+    });
+  }
+
+  knownDevice(req: Request, userId: string): boolean {
+    try {
+      return this.jwt.verify<{ device?: string }>(req.cookies?.[DEVICE_COOKIE] ?? '', { algorithms: ['HS256'] }).device === userId;
+    } catch {
+      return false;
+    }
   }
 
   end(res: Response): void {

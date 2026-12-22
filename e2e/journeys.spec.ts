@@ -73,6 +73,12 @@ async function fillReport(page: Page, photo: Buffer, votes: number[]) {
   for (const [i, v] of votes.entries()) await boxes.nth(i).fill(String(v));
 }
 
+/** Send, then confirm the figures against the sheet. */
+async function send(page: Page) {
+  await page.getByRole('button', { name: 'Send report' }).click();
+  await page.getByRole('button', { name: 'Figures match, send' }).click();
+}
+
 test('from sign-up to a settled tally', async ({ browser }) => {
   const visitor = await open(browser);
   await visitor.page.goto('/');
@@ -117,7 +123,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   await review(first, '07-submit-empty');
   await fillReport(first, await sheetPhoto(browser, STATION), [120, 80, 40, 10]);
   await review(first, '08-submit-filled');
-  await first.getByRole('button', { name: 'Send report' }).click();
+  await send(first);
   await expect(first.getByRole('heading', { name: 'Report received' })).toBeVisible();
   await review(first, '09-submit-receipt');
   await expect(visitor.page.getByText('250', { exact: true }).first()).toBeVisible();
@@ -126,7 +132,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   const second = observers[1].page;
   await second.goto('/submit');
   await fillReport(second, await sheetPhoto(browser, STATION), [100, 80, 40, 10]);
-  await second.getByRole('button', { name: 'Send report' }).click();
+  await send(second);
   await expect(second.getByText('Disputed', { exact: true })).toBeVisible();
   const row = visitor.page.getByRole('link', { name: new RegExp(STATION) });
   await expect(row).toContainText('Disputed, not counted');
@@ -142,7 +148,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   // Candidates are listed by name; fix the one that differed.
   const values = await boxes.evaluateAll((list) => list.map((el) => (el as HTMLInputElement).value));
   await boxes.nth(values.indexOf('100')).fill('120');
-  await second.getByRole('button', { name: 'Send report' }).click();
+  await send(second);
   await expect(second.getByRole('heading', { name: 'Report received' })).toBeVisible();
   // Without a reload: the open public page follows the change.
   await expect(row).toContainText('Confirmed');
@@ -161,7 +167,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
     await page.goto('/submit');
     await page.getByLabel('Contest').selectOption({ label: 'Gubernatorial' });
     await fillReport(page, await sheetPhoto(browser, 'Governor'), [50 + i, 30, 20]);
-    await page.getByRole('button', { name: 'Send report' }).click();
+    await send(page);
     await expect(page.getByRole('heading', { name: 'Report received' })).toBeVisible();
   }
   await admin.goto('/admin');
@@ -216,7 +222,7 @@ test('a report survives a lost connection, a reload and an expired session', asy
 
   // Upload fails: kept on the phone, then sent by itself when the network returns.
   await context.setOffline(true);
-  await page.getByRole('button', { name: 'Send report' }).click();
+  await send(page);
   await expect(page.getByText('Saved on this phone')).toBeVisible();
   await review(page, '22-submit-offline');
   await context.setOffline(false);
@@ -228,7 +234,7 @@ test('a report survives a lost connection, a reload and an expired session', asy
   await page.getByLabel('Contest').selectOption({ label: 'Gubernatorial' });
   await fillReport(page, await sheetPhoto(browser, 'East High G'), [3, 2, 1]);
   await context.clearCookies();
-  await page.getByRole('button', { name: 'Send report' }).click();
+  await send(page);
   await expect(page).toHaveURL(/\/login\?expired=1&next=%2Fsubmit/);
   await review(page, '23-session-expired');
   await signIn(page, 'observer_offline', PASSWORD);

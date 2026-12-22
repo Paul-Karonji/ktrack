@@ -37,7 +37,7 @@ function Stations({ user }: { user: SessionUser }) {
       <section aria-label="Your requests">
         {mine.isLoading ? (
           <Loading rows={1} />
-        ) : mine.isError ? (
+        ) : mine.isError && !mine.data ? (
           <ErrorState error={mine.error} retry={() => void mine.refetch()} />
         ) : mine.data!.length === 0 ? (
           <Empty title="No station yet">Find yours below and ask to cover it.</Empty>
@@ -79,7 +79,7 @@ function Stations({ user }: { user: SessionUser }) {
         {request.isError && <Notice tone="bad">{errorText(request.error)}</Notice>}
         {all.isLoading ? (
           <Loading />
-        ) : all.isError ? (
+        ) : all.isError && !all.data ? (
           <ErrorState error={all.error} retry={() => void all.refetch()} />
         ) : all.data!.total === 0 ? (
           <Empty title="No station matches">Ask your coordinator to add it.</Empty>

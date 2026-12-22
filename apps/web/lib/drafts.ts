@@ -3,7 +3,7 @@
  * dropped connection, a closed tab or an expired session loses nothing.
  */
 export interface Draft {
-  /** userId:stationId:contestId */
+  /** userId:stationId:contestId:(corrected report or "new") */
   key: string;
   userId: string;
   stationId: string;
@@ -24,7 +24,8 @@ export interface Draft {
   updatedAt: number;
 }
 
-export const draftKey = (userId: string, stationId: string, contestId: string) => `${userId}:${stationId}:${contestId}`;
+export const draftKey = (userId: string, stationId: string, contestId: string, correctsId: string | null) =>
+  `${userId}:${stationId}:${contestId}:${correctsId ?? 'new'}`;
 
 const STORE = 'drafts';
 

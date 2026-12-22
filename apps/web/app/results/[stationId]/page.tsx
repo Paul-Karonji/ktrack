@@ -18,7 +18,7 @@ function Detail() {
     queryFn: () => api<StationDetail>(`/results/stations/${encodeURIComponent(stationId)}?contestId=${encodeURIComponent(contestId)}`),
   });
   if (query.isLoading) return <Loading />;
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  if (query.isError && !query.data) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const data = query.data!;
   return (
     <div className="space-y-6">
@@ -27,7 +27,7 @@ function Detail() {
         intro={[data.contest.name, data.station.ward, data.station.county].filter(Boolean).join(' · ')}
         actions={<LiveFlag />}
       />
-      <Link href="/results" className="btn-secondary">
+      <Link href={`/results?contest=${encodeURIComponent(contestId)}`} className="btn-secondary">
         Back to all stations
       </Link>
       <section className="sheet p-4">

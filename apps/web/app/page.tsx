@@ -36,7 +36,7 @@ export default function HomePage() {
         </div>
         {contests.isLoading ? (
           <Loading rows={2} />
-        ) : contests.isError ? (
+        ) : contests.isError && !contests.data ? (
           <ErrorState error={contests.error} retry={() => void contests.refetch()} />
         ) : (
           <>

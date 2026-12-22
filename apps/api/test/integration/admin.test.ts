@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixture, observers, openConflict, results, statuses, submit } from '../helpers';
+import { fixture, observers, openConflict, resolve, results, statuses, submit } from '../helpers';
 
 async function disputed() {
   const f = await fixture();
@@ -14,10 +14,7 @@ describe('conflict resolution', () => {
   it('decides every report at once, closes the conflict and records it', async () => {
     const { f, first, second, third } = await disputed();
     const conflict = await openConflict(f);
-    const res = await f.admin.post(`/api/admin/conflicts/${conflict.id}/resolve`, {
-      acceptedSubmissionId: first.id,
-      comment: 'Matches the signed sheet',
-    });
+    const res = await resolve(f, first.id, 'Matches the signed sheet');
     expect(res.status).toBe(200);
     expect(await statuses(f)).toEqual({ [first.id]: 'VALID', [second.id]: 'INVALID', [third.id]: 'VALID' });
     expect(await openConflict(f)).toBeUndefined();
@@ -29,22 +26,33 @@ describe('conflict resolution', () => {
     const again = await f.admin.post(`/api/admin/conflicts/${conflict.id}/resolve`, {
       acceptedSubmissionId: second.id,
       comment: 'Second thoughts',
+      seenSubmissionIds: [second.id],
     });
     expect(again.status).toBe(409);
   });
 
+  it('refuses a decision about reports the administrator has not seen', async () => {
+    const { f, first, late } = await disputed();
+    const shown = await openConflict(f);
+    await submit(f, late, [1, 1]);
+    const res = await f.admin.post(`/api/admin/conflicts/${shown.id}/resolve`, {
+      acceptedSubmissionId: first.id,
+      comment: 'Checked',
+      seenSubmissionIds: shown.submissions.map((r: any) => r.id),
+    });
+    expect(res.status).toBe(409);
+  });
+
   it('can reject every report', async () => {
     const { f } = await disputed();
-    const conflict = await openConflict(f);
-    await f.admin.post(`/api/admin/conflicts/${conflict.id}/resolve`, { acceptedSubmissionId: null, comment: 'Photos unreadable' });
+    await resolve(f, null, 'Photos unreadable');
     expect(new Set(Object.values(await statuses(f)))).toEqual(new Set(['INVALID']));
     expect((await results(f)).total).toBe(0);
   });
 
   it('keeps the decision when a new differing report arrives', async () => {
     const { f, first, second, late } = await disputed();
-    const conflict = await openConflict(f);
-    await f.admin.post(`/api/admin/conflicts/${conflict.id}/resolve`, { acceptedSubmissionId: first.id, comment: 'Checked' });
+    await resolve(f, first.id);
     const newer = (await submit(f, late, [1, 1])).data;
     expect(newer.status).toBe('CONFLICT');
     expect(await statuses(f)).toMatchObject({ [first.id]: 'VALID', [second.id]: 'INVALID' });

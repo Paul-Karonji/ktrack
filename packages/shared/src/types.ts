@@ -97,6 +97,8 @@ export interface CandidateTotal extends VoteLine {
 export interface ContestResults {
   contest: { id: string; name: string };
   totalVotes: number;
+  /** Stations open for reporting. */
+  stationCount: number;
   stations: { confirmed: number; verified: number; unconfirmed: number; disputed: number };
   candidates: CandidateTotal[];
 }

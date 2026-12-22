@@ -1,16 +1,21 @@
 import {
   BadRequestException,
   Body,
+  CanActivate,
   ConflictException,
   Controller,
+  ExecutionContext,
   ForbiddenException,
   Get,
   HttpCode,
+  HttpException,
+  Injectable,
   NotFoundException,
   PayloadTooLargeException,
   Post,
   Query,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -34,11 +39,20 @@ import { CurrentUser, RequireRole } from '../common/auth';
 import { Events } from '../common/events';
 import { ZodPipe } from '../common/http';
 import { Db, Tx, isUniqueViolation } from '../common/prisma';
-import { MAX_PHOTO_BYTES, Storage, sniffImage } from '../common/storage';
+import { MAX_PHOTO_BYTES, Storage, cleanImage } from '../common/storage';
 import { Groups, toGroupSubmission } from '../groups';
+import { isActive } from '../rules';
 import { submissionInclude, toStation, toSubmission } from '../serialize';
 
 const UPLOADS_PER_MINUTE = { default: { limit: config.UPLOAD_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } };
+
+@Injectable()
+class ApprovedGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    requireApproved(context.switchToHttp().getRequest().user);
+    return true;
+  }
+}
 
 function requireApproved(user: SessionUser) {
   if (user.status !== 'APPROVED') throw new ForbiddenException('Your account is still waiting for approval');
@@ -120,22 +134,27 @@ export class ObserverController {
 
   /** The API receives the bytes, checks them and hashes them itself. */
   @Throttle(UPLOADS_PER_MINUTE)
+  // Guards run before the body is read, so unapproved accounts cannot make it buffer.
+  @UseGuards(ApprovedGuard)
   @Post('photos')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 0 } }))
   async upload(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file?: Express.Multer.File,
   ): Promise<{ id: string; sha256: string }> {
-    requireApproved(user);
     if (!file) throw new BadRequestException('Attach a photo');
     if (file.size > MAX_PHOTO_BYTES) throw new PayloadTooLargeException('The photo is larger than 5 MB');
-    const type = sniffImage(file.buffer);
-    if (!type) throw new BadRequestException('Only JPEG, PNG or WebP photos are accepted');
+    const today = await this.db.photo.count({
+      where: { uploaderId: user.id, createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } },
+    });
+    if (today >= config.UPLOADS_PER_DAY) throw new HttpException('Daily photo limit reached. Contact your coordinator', 429);
 
-    const key = `photos/${randomUUID()}.${type.ext}`;
-    await this.storage.put(key, file.buffer, type.mime);
+    const bytes = await cleanImage(file.buffer);
+    if (!bytes) throw new BadRequestException('Only readable JPEG, PNG or WebP photos are accepted');
+    const key = `photos/${randomUUID()}.jpg`;
+    await this.storage.put(key, bytes, 'image/jpeg');
     const photo = await this.db.photo.create({
-      data: { uploaderId: user.id, key, sha256: sha256(file.buffer), size: file.size, mime: type.mime },
+      data: { uploaderId: user.id, key, sha256: sha256(bytes), size: bytes.length, mime: 'image/jpeg' },
     });
     return { id: photo.id, sha256: photo.sha256 };
   }
@@ -157,16 +176,14 @@ export class ObserverController {
     if (assignment?.status !== 'APPROVED' || !assignment.pollingStation.active) {
       throw new ForbiddenException('You are not approved for this polling station');
     }
-    const candidates = await this.db.candidate.count({
-      where: {
-        id: { in: body.entries.map((e) => e.candidateId) },
-        contestId: body.contestId,
-        active: true,
-        contest: { active: true },
-      },
+    // The whole ballot, or nothing: a partial report could favour one candidate.
+    const ballot = await this.db.candidate.findMany({
+      where: { contestId: body.contestId, active: true, contest: { active: true } },
+      select: { id: true },
     });
-    if (candidates !== body.entries.length) {
-      throw new BadRequestException('A candidate is not on the ballot for this contest');
+    const listed = new Set(body.entries.map((e) => e.candidateId));
+    if (ballot.length !== listed.size || ballot.some((c) => !listed.has(c.id))) {
+      throw new BadRequestException('Give a figure for every candidate on the ballot, and no others');
     }
 
     const photo = await this.db.photo.findFirst({ where: { id: body.photoId, uploaderId: user.id } });
@@ -215,24 +232,36 @@ export class ObserverController {
     if (body.correctsId && (!target || target.status === 'SUPERSEDED')) {
       throw new BadRequestException('You can only correct your own latest report for this station and contest');
     }
-    const photoUsedElsewhere = await tx.submission.findFirst({
-      where: { photoId: photo.id, NOT: { id: target?.id ?? '' } },
+    // The report being corrected, and everything it corrected before that.
+    const chain = new Set<string>();
+    for (let link = target; link && !chain.has(link.id); link = mine.find((s) => s.id === link!.correctsId)) chain.add(link.id);
+
+    const reused = await tx.submission.findFirst({
+      where: {
+        OR: [
+          { photoId: photo.id, id: { notIn: [...chain] } },
+          { photo: { sha256: photo.sha256 }, observerId: { not: user.id } },
+          { photo: { sha256: photo.sha256 }, observerId: user.id, NOT: { pollingStationId: stationId, contestId } },
+        ],
+      },
       select: { id: true },
     });
-    if (photoUsedElsewhere) throw new BadRequestException('That photo is already attached to another report');
+    if (reused) throw new BadRequestException('That photo is already attached to another report');
 
     const total = body.entries.reduce((sum, e) => sum + e.votes, 0);
     const overLimit = registeredVoters !== null && total > registeredVoters;
-    const duplicate = mine
-      .map(toGroupSubmission)
-      .some((s) => s.id !== target?.id && (s.status === 'VALID' || s.status === 'CONFLICT'));
+    // Once a coordinator has rejected someone here, only they can let a new one count.
+    const rejectedBefore = mine.some((s) => s.reviewedAt && (s.status === 'INVALID' || s.status === 'SUSPICIOUS'));
+    const duplicate = mine.map(toGroupSubmission).some((s) => !chain.has(s.id) && isActive(s));
 
-    const status = overLimit ? 'INVALID' : duplicate ? 'SUSPICIOUS' : 'VALID';
+    const status = overLimit ? 'INVALID' : rejectedBefore || duplicate ? 'SUSPICIOUS' : 'VALID';
     const statusReason = overLimit
       ? `The ${total} votes exceed the ${registeredVoters} registered voters`
-      : duplicate
-        ? 'You already reported this contest. Use "Correct" to change your figures'
-        : null;
+      : rejectedBefore
+        ? 'A coordinator rejected an earlier report of yours here. This one waits for their review'
+        : duplicate
+          ? 'You already reported this contest. Use "Correct" to change your figures'
+          : null;
 
     const createdAt = new Date();
     const correctsId = target?.id ?? null;
@@ -260,10 +289,11 @@ export class ObserverController {
       },
     });
 
-    // The original is kept as filed. An administrator's decision on it stands.
-    if (target && status === 'VALID' && !target.reviewedAt) {
-      await tx.submission.update({
-        where: { id: target.id },
+    // Originals are kept as filed. An administrator's decision on one stands.
+    if (status === 'VALID') {
+      const replaced = mine.filter((s) => chain.has(s.id) && !s.reviewedAt && (s.id === correctsId || s.status !== 'SUPERSEDED'));
+      await tx.submission.updateMany({
+        where: { id: { in: replaced.map((s) => s.id) } },
         data: { status: 'SUPERSEDED', statusReason: 'Replaced by a correction' },
       });
     }
