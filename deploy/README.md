@@ -18,19 +18,18 @@ treat them as a starting point and test them before relying on them.
 The API refuses to start in production without HTTPS origin and R2.
 
 ## Client addresses and rate limits
-**Do this before going live.** The web service's proxy passes a visitor's own
-`X-Forwarded-For` header through unchanged. So:
+Rate limits follow the signed-in account, and the client address otherwise.
+Start the web service with `node server.js` (the Docker image and `pnpm start`
+do). It discards whatever `X-Forwarded-For` a visitor sends and passes the API a
+single address it has worked out itself:
 
-- Put an edge proxy or load balancer in front of the web service that
-  **overwrites** `X-Forwarded-For` with the real client address (not one that
-  appends to it), and set `TRUST_PROXY=1` on the API.
-- Without such a proxy, leave `TRUST_PROXY=0`. Anything else lets clients fake
-  their address and avoid the limits. With 0, everyone who is signed out shares
-  one address: signed-in users still get their own allowance, but one person can
-  use up the shared sign-up, sign-in and public-page limits.
+| Setting | Where | Value |
+|---|---|---|
+| `TRUST_PROXY` | API | `1` (it trusts the web server, nothing else) |
+| `EDGE_PROXY_HOPS` | Web | `0` if visitors reach the web server directly; otherwise the number of proxies in front of it that **append** to `X-Forwarded-For` |
 
-Check it: send a request with a made-up `X-Forwarded-For` and confirm the limits
-still count it against your real address.
+Keep the API unreachable from the internet. Do not start the web service with
+`next start`: that passes a visitor's own header through.
 
 ## Release steps
 1. Back up the database.

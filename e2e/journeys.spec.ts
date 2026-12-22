@@ -157,7 +157,7 @@ test('from sign-up to a settled tally', async ({ browser }) => {
 
   await visitor.page.getByRole('link', { name: new RegExp(STATION) }).click();
   await expect(visitor.page.getByRole('heading', { name: /Evidence/ })).toBeVisible();
-  await visitor.page.getByRole('button', { name: 'Check fingerprint' }).first().click();
+  await visitor.page.getByRole('button', { name: /^Check fingerprint/ }).first().click();
   await expect(visitor.page.getByText('Photo unchanged')).toBeVisible();
   await expect(visitor.page.getByText('observer_1')).toHaveCount(0);
   await review(visitor.page, '13-station-detail');
@@ -173,9 +173,9 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   await admin.goto('/admin');
   await review(admin, '14-admin-overview');
   await admin.goto('/admin/conflicts');
-  await expect(admin.getByRole('button', { name: 'Accept these figures' })).toHaveCount(2);
+  await expect(admin.getByRole('button', { name: /^Accept these figures/ })).toHaveCount(2);
   await review(admin, '15-admin-conflicts');
-  await admin.getByRole('button', { name: 'Accept these figures' }).first().click();
+  await admin.getByRole('button', { name: /^Accept these figures/ }).first().click();
   await review(admin, '16-admin-decision');
   await admin.getByLabel('Reason').fill('Matches the signed sheet');
   await admin.getByRole('button', { name: 'Accept report A' }).click();
@@ -258,4 +258,17 @@ test('pages carry security headers', async ({ request }) => {
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-frame-options']).toBe('DENY');
   expect(headers['x-content-type-options']).toBe('nosniff');
+});
+
+test('a forged client address does not get round the sign-in limit', async ({ request }) => {
+  const statuses = [];
+  for (let i = 0; i < 7; i++) {
+    const res = await request.post('/api/auth/login', {
+      data: { username: 'forger_target', password: 'wrong-password' },
+      headers: { 'x-forwarded-for': `203.0.113.${i}` },
+    });
+    statuses.push(res.status());
+  }
+  // Were the header believed, every attempt would look new and stay 401.
+  expect(statuses.slice(-2)).toEqual([429, 429]);
 });

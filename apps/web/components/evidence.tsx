@@ -6,7 +6,7 @@ import type { Submission, Verification } from '@votewatch/shared';
 import { api, errorText } from '@/lib/api';
 import { Badge, Button, Notice, ReportBadge, Time, VoteTable } from './ui';
 
-export function VerifyButton({ id }: { id: string }) {
+export function VerifyButton({ id, subject }: { id: string; subject: string }) {
   const [state, setState] = useState<{ busy?: boolean; result?: Verification; error?: string }>({});
   const run = async () => {
     setState({ busy: true });
@@ -19,7 +19,7 @@ export function VerifyButton({ id }: { id: string }) {
   const r = state.result;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button className="btn-secondary" busy={state.busy} busyLabel="Checking…" onClick={() => void run()}>
+      <Button className="btn-secondary" aria-label={`Check fingerprint of ${subject}`} busy={state.busy} busyLabel="Checking…" onClick={() => void run()}>
         Check fingerprint
       </Button>
       <span role="status" className="flex flex-wrap gap-2">
@@ -76,7 +76,7 @@ export function ReportCard({
         <VoteTable entries={report.entries} caption={`Figures for ${report.station.name}`} />
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
-        <VerifyButton id={report.id} />
+        <VerifyButton id={report.id} subject={typeof title === 'string' ? title : `the report for ${report.station.name}`} />
         {actions}
       </div>
       <details className="mt-2 text-sm text-muted">

@@ -26,6 +26,7 @@ const EnvSchema = z
     AUTH_RATE_LIMIT_PER_MINUTE: count(20),
     UPLOAD_RATE_LIMIT_PER_MINUTE: count(30),
     UPLOADS_PER_DAY: count(200),
+    SIGNUPS_PER_HOUR: count(20),
     STORAGE_DRIVER: z.enum(['r2', 'local']).default('r2'),
     LOCAL_STORAGE_DIR: z.string().default('.local-storage'),
     R2_ENDPOINT: optional,

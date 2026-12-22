@@ -206,6 +206,14 @@ describe('evidence and records', () => {
     expect((await submit(f, b, [5], { photoId: copied })).status).toBe(400);
   });
 
+  it('limits how many reports one observer can file for a station', async () => {
+    const f = await fixture();
+    const who = await observer(f);
+    const seen = [];
+    for (let i = 0; i < 11; i++) seen.push((await submit(f, who, [5])).status);
+    expect(seen).toEqual([...Array(10).fill(201), 429]);
+  });
+
   it('does not publish rejected reports', async () => {
     const f = await fixture();
     const [a, b] = await observers(f, 2);
@@ -309,6 +317,20 @@ describe('rate limits and configuration', () => {
       expect(seen).toEqual([401, 401, 401, 429, 429]);
       // Logs carry no credentials or usernames.
       expect(api.output()).not.toMatch(/wrong-password|nobody_here|vw_session/);
+    } finally {
+      api.process.kill();
+    }
+  });
+
+  it('limits how fast one address can register accounts', async () => {
+    const api = await startApi({ ...testEnv(process.env.TEST_DB_URL!), SIGNUPS_PER_HOUR: '2' });
+    try {
+      const seen = [];
+      for (let i = 0; i < 3; i++) {
+        const body = { username: `flood_${Date.now()}_${i}`, password: PASSWORD };
+        seen.push((await new Client(api.url).post('/api/auth/signup', body)).status);
+      }
+      expect(seen).toEqual([201, 201, 429]);
     } finally {
       api.process.kill();
     }

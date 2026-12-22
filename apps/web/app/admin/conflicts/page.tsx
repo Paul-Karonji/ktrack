@@ -66,6 +66,7 @@ export default function ConflictsPage() {
                         <button
                           type="button"
                           className="btn-primary"
+                          aria-label={`Accept these figures from report ${String.fromCharCode(65 + i)}, ${c.station.name}`}
                           onClick={() => setDeciding({ conflict: c, accept: r.id, label: `Accept report ${String.fromCharCode(65 + i)}` })}
                         >
                           Accept these figures

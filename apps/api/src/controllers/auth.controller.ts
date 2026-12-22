@@ -28,6 +28,7 @@ const ACCOUNT_ATTEMPTS = 50;
 export const BCRYPT_ROUNDS = 12;
 // Compared against when the username does not exist, to even out timing.
 const DUMMY_HASH = bcrypt.hashSync('no-such-account', BCRYPT_ROUNDS);
+const SIGNUP_LIMIT = { default: { limit: config.SIGNUPS_PER_HOUR, ttl: 60 * 60_000 } };
 const AUTH_LIMIT = { default: { limit: config.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } };
 
 @Controller('api/auth')
@@ -41,7 +42,7 @@ export class AuthController {
 
   /** New accounts stay PENDING until an administrator approves them. */
   @Public()
-  @Throttle(AUTH_LIMIT)
+  @Throttle(SIGNUP_LIMIT)
   @Post('signup')
   async signup(
     @Body(new ZodPipe(SignupSchema)) body: z.output<typeof SignupSchema>,

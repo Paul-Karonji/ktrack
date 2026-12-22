@@ -33,8 +33,7 @@ export default async function stack() {
   // The proxy target is fixed at build time, so build for this stack's port.
   const webEnv = { ...process.env, NODE_ENV: 'production' as const, API_URL: `http://127.0.0.1:${API_PORT}` };
   if (!process.env.E2E_SKIP_BUILD) execSync('pnpm exec next build', { cwd: webDir, env: webEnv, stdio: 'pipe' });
-  const next = path.join(webDir, 'node_modules/next/dist/bin/next');
-  const web = spawn(process.execPath, [next, 'start', '-p', String(WEB_PORT)], { cwd: webDir, env: webEnv, stdio: 'ignore' });
+  const web = spawn(process.execPath, ['server.js'], { cwd: webDir, env: { ...webEnv, WEB_PORT: String(WEB_PORT) }, stdio: 'ignore' });
 
   await waitFor(`http://127.0.0.1:${API_PORT}/api/health`);
   await waitFor(`http://localhost:${WEB_PORT}/api/health`);

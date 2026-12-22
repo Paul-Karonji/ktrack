@@ -44,6 +44,8 @@ import { Groups, toGroupSubmission } from '../groups';
 import { isActive } from '../rules';
 import { submissionInclude, toStation, toSubmission } from '../serialize';
 
+/** Plenty for honest corrections; too few to bury a station's evidence. */
+const MAX_REPORTS_PER_STATION_CONTEST = 10;
 const UPLOADS_PER_MINUTE = { default: { limit: config.UPLOAD_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } };
 
 @Injectable()
@@ -228,6 +230,9 @@ export class ObserverController {
 
     const group = await this.groups.load(tx, stationId, contestId);
     const mine = group.filter((s) => s.observerId === user.id);
+    if (mine.length >= MAX_REPORTS_PER_STATION_CONTEST) {
+      throw new HttpException('Too many reports for this station and contest. Contact your coordinator', 429);
+    }
     const target = body.correctsId ? mine.find((s) => s.id === body.correctsId) : undefined;
     if (body.correctsId && (!target || target.status === 'SUPERSEDED')) {
       throw new BadRequestException('You can only correct your own latest report for this station and contest');

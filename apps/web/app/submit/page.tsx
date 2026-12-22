@@ -107,6 +107,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
   const [outcome, setOutcome] = useState<{ report?: Submission; waiting?: boolean; refused?: string }>({});
   const [reviewing, setReviewing] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const receipt = useRef<HTMLHeadingElement>(null);
   useEffect(() => receipt.current?.focus(), [outcome.report]);
   // The station or contest of an old report may no longer be open.
@@ -184,7 +185,10 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
     setDraft((old) => {
       // Edited figures are a new report as far as retries are concerned.
       const next = { ...old!, ...patch, queued: false, error: null, clientKey: old!.queued ? crypto.randomUUID() : old!.clientKey };
-      void saveDraft(next).catch(() => {});
+      void saveDraft(next).then(
+        () => setUnsaved(false),
+        () => setUnsaved(true),
+      );
       return next;
     });
     setOutcome({});
@@ -368,6 +372,11 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
       )}
       {(outcome.refused ?? draft.error) && <Notice tone="bad" title="Not accepted">{outcome.refused ?? draft.error}</Notice>}
       {draft.queued && !outcome.waiting && <Notice tone="warn">This report is waiting to be sent.</Notice>}
+      {unsaved && (
+        <Notice tone="bad" title="Not saved on this phone">
+          The phone's storage is full or blocked. Keep this screen open until the report is sent.
+        </Notice>
+      )}
       {changed && <Notice tone="warn">You changed a saved report. Press Send again.</Notice>}
 
       <div className="z-30 flex gap-2 rounded-lg border border-rule bg-white p-3 shadow-lg [@media(min-height:600px)]:sticky [@media(min-height:600px)]:bottom-[4.5rem] md:[@media(min-height:600px)]:bottom-3">
@@ -388,7 +397,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
           Clear
         </Button>
       </div>
-      {(!filled || !hasPhoto) && <p className="text-center text-sm text-muted">Add the photo and every figure to send. Your typing is saved.</p>}
+      {(!filled || !hasPhoto) && <p className="text-center text-sm text-muted">Add the photo and every figure to send.{!unsaved && ' Your typing is saved.'}</p>}
       {reviewing && (
         <Dialog title="Check against the sheet" onClose={() => setReviewing(false)}>
           <p className="mb-2 font-semibold">

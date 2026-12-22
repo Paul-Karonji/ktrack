@@ -78,6 +78,7 @@ export function testEnv(databaseUrl: string): NodeJS.ProcessEnv {
     AUTH_RATE_LIMIT_PER_MINUTE: '1000000',
     UPLOAD_RATE_LIMIT_PER_MINUTE: '1000000',
     UPLOADS_PER_DAY: '1000000',
+    SIGNUPS_PER_HOUR: '1000000',
   };
 }
 
