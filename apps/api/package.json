@@ -6,7 +6,7 @@
   "license": "MIT",
   "author": "Paul Karonji",
   "scripts": {
-    "dev": "tsc && concurrently -k -n tsc,api \"tsc --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
+    "dev": "prisma generate && tsc && concurrently -k -n tsc,api \"tsc --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
     "build": "prisma generate && tsc",
     "start": "node dist/main.js",
     "test": "prisma generate && tsc && vitest run",
@@ -14,9 +14,9 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "prisma generate && tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset",
-    "db:unlock": "tsx prisma/unlock.ts"
+    "db:unlock": "prisma generate && tsx prisma/unlock.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1137.0",
