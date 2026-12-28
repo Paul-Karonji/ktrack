@@ -41,6 +41,7 @@ import { Events } from '../common/events';
 import { ZodPipe } from '../common/http';
 import { Db, LOCK_USER, Tx, isUniqueViolation, lock } from '../common/prisma';
 import { MAX_PHOTO_BYTES, Storage, cleanImage } from '../common/storage';
+import { readFormCode, stationOf } from '../form-code';
 import { Groups, toGroupSubmission } from '../groups';
 import { isActive } from '../rules';
 import { submissionInclude, toStation, toSubmission } from '../serialize';
@@ -165,7 +166,7 @@ export class ObserverController {
     const key = `photos/${randomUUID()}.jpg`;
     await this.storage.put(key, bytes, 'image/jpeg');
     const photo = await this.db.photo.create({
-      data: { uploaderId: user.id, key, sha256: sha256(bytes), size: bytes.length, mime: 'image/jpeg' },
+      data: { uploaderId: user.id, key, sha256: sha256(bytes), size: bytes.length, mime: 'image/jpeg', formCode: await readFormCode(bytes) },
     });
     return { id: photo.id, sha256: photo.sha256 };
   }
@@ -206,7 +207,7 @@ export class ObserverController {
 
     let row;
     try {
-      row = await this.db.tx((tx) => this.record(tx, user, body, photo, assignment.pollingStation.registeredVoters));
+      row = await this.db.tx((tx) => this.record(tx, user, body, photo, assignment.pollingStation));
     } catch (error) {
       // Two copies of the same retry arriving together.
       if (!isUniqueViolation(error)) throw error;
@@ -229,10 +230,11 @@ export class ObserverController {
     tx: Tx,
     user: SessionUser,
     body: SubmissionInput,
-    photo: { id: string; sha256: string },
-    registeredVoters: number | null,
+    photo: { id: string; sha256: string; formCode: string | null },
+    station: { code: string | null; registeredVoters: number | null },
   ) {
     const { pollingStationId: stationId, contestId } = body;
+    const { registeredVoters } = station;
     await this.groups.lock(tx, stationId, contestId);
     const replay = await this.findByClientKey(tx, user.id, body.clientKey);
     if (replay) return replay;
@@ -268,14 +270,24 @@ export class ObserverController {
     const rejectedBefore = mine.some((s) => s.reviewedAt && (s.status === 'INVALID' || s.status === 'SUSPICIOUS'));
     const duplicate = mine.map(toGroupSubmission).some((s) => !chain.has(s.id) && isActive(s));
 
-    const status = overLimit ? 'INVALID' : rejectedBefore || duplicate ? 'SUSPICIOUS' : 'VALID';
+    // Only a code that names another listed station counts against a report.
+    // An unread or unknown code may be a poor photo or an outdated list.
+    const formStation = photo.formCode && stationOf(photo.formCode);
+    const otherStation =
+      station.code && formStation && formStation !== station.code
+        ? await tx.pollingStation.findUnique({ where: { code: formStation }, select: { name: true, ward: true } })
+        : null;
+
+    const status = overLimit ? 'INVALID' : rejectedBefore || duplicate || otherStation ? 'SUSPICIOUS' : 'VALID';
     const statusReason = overLimit
       ? `The ${total} votes exceed the ${registeredVoters} registered voters`
       : rejectedBefore
         ? 'A coordinator rejected an earlier report of yours here. This one waits for their review'
         : duplicate
           ? 'You already reported this contest. Use "Correct" to change your figures'
-          : null;
+          : otherStation
+            ? `The QR code on this form is for ${[otherStation.name, otherStation.ward].filter(Boolean).join(', ')}. It is not counted until a coordinator checks it. If you sent the wrong photo, use "Correct"`
+            : null;
 
     const createdAt = new Date();
     const correctsId = target?.id ?? null;

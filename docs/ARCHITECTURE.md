@@ -35,7 +35,8 @@ compared. Then:
    `CONFLICT`; the accepted one is still counted.
 3. Otherwise all active reports must list the same candidates with the same
    figures, or all become `CONFLICT` and the station is not counted.
-4. `SUSPICIOUS` (second report without "Correct", or after a rejection),
+4. `SUSPICIOUS` (second report without "Correct", after a rejection, or with
+   another station's form),
    `INVALID` (over registered voters, or rejected) and `SUPERSEDED` (corrected)
    are ignored.
 
@@ -44,6 +45,14 @@ cover the current ballot.
 
 A client-chosen `clientKey` makes retries safe: the same key returns the same
 record.
+
+## Form QR code (`apps/api/src/form-code.ts`)
+IEBC forms carry a QR code: the 15-digit station code, then the form number (34
+for Form 34A). This was checked on 2022, 2025 and July 2026 forms; recheck it on
+the 2027 forms. The server reads it from the stored photo and compares stations.
+A code for another **listed** station holds the report for review. An unreadable
+or unlisted code is only shown. Stations without an IEBC code are not checked, and
+the form number is not yet compared with the contest.
 
 ## Hashes
 `hash = SHA-256(canonical JSON)` where canonical JSON sorts object keys.
@@ -95,5 +104,7 @@ closed.
 - A single dissenting report removes a station from the count until reviewed.
 - Results are recomputed from all counted reports (cached briefly); very large
   elections would need stored per-station tallies.
+- A form's QR code shows which station the form belongs to, not that the observer
+  was there. Location is neither collected nor checked, to protect observers.
 - A re-taken or re-saved copy of another observer's photo is not detected.
 - The database role that runs the API also owns the tables.

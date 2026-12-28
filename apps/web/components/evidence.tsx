@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { Submission, Verification } from '@votewatch/shared';
 import { api, errorText } from '@/lib/api';
 import { Badge, Button, Notice, ReportBadge, Time, VoteTable } from './ui';
@@ -39,6 +39,12 @@ export function VerifyButton({ id, subject }: { id: string; subject: string }) {
   );
 }
 
+const FORM_CHECK = {
+  MATCH: ['ok', 'Form code matches station'],
+  DIFFERENT: ['bad', 'Form code is for another station'],
+  UNREAD: ['off', 'Form code not readable'],
+} as const;
+
 /** One filed report: the photo beside the figures copied from it. */
 export function ReportCard({
   report,
@@ -59,7 +65,14 @@ export function ReportCard({
             {report.correctsId && ' · correction of an earlier report'}
           </p>
         </div>
-        <ReportBadge value={report.status} />
+        <div className="flex flex-wrap gap-2">
+          {report.formCheck && (
+            <Badge tone={FORM_CHECK[report.formCheck][0]} icon={QrCode}>
+              {FORM_CHECK[report.formCheck][1]}
+            </Badge>
+          )}
+          <ReportBadge value={report.status} />
+        </div>
       </div>
       {report.statusReason && <p className="mb-2 text-sm font-semibold text-warn">{report.statusReason}</p>}
       {report.reviewComment && <p className="mb-2 text-sm">Administrator note: {report.reviewComment}</p>}

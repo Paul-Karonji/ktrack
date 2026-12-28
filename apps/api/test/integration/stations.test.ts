@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkList, parseCsv } from '../../src/station-list';
 import { Client, admin, body, observer } from '../helpers';
+import { formPhoto } from '../form-photo';
 import { apiDir, migrateAndSeed, startApi, testEnv } from '../server';
 
 const HEAD = 'code,name,ward,constituency,county,registered_voters';
@@ -111,6 +112,35 @@ describe('station import', () => {
     expect(moved).toMatchObject({ status: 1, text: expect.stringContaining('1 stations that already have reports') });
     expect((await open())[0].registeredVoters).toBe(673);
     expect(run(LIST, TOTALS, '--apply').status).toBe(0);
+  });
+
+  it('does not count a form whose QR code names another station', async () => {
+    const boss = await admin(api.url);
+    const contest = (await boss.get('/api/admin/contests')).data[1];
+    const [stream1, stream2] = await open();
+    const f = { admin: boss, contestId: contest.id, stationId: stream1.id, candidates: contest.candidates.map((c: any) => c.id) };
+    const total = async () => (await boss.get(`/api/results?contestId=${contest.id}`)).data.totalVotes;
+    const send = async (who: Client, codes: string[], extra = {}) => {
+      const photoId = (await who.upload(await formPhoto(codes))).data.id;
+      return (await who.post('/api/submissions', { ...(await body(f, who, [10])), photoId, ...extra })).data;
+    };
+    const [a, b, c] = [await observer(f, api.url), await observer(f, api.url), await observer(f, api.url)];
+
+    const wrong = await send(a, [`${stream2.code}37`]);
+    expect(wrong).toMatchObject({ status: 'SUSPICIOUS', formCheck: 'DIFFERENT', statusReason: expect.stringContaining('Bomu Primary School, stream 2, Port Reitz') });
+    expect(await total()).toBe(0);
+    // The observer can put it right alone.
+    expect(await send(a, [`${stream1.code}37`], { correctsId: wrong.id })).toMatchObject({ status: 'VALID', formCheck: 'MATCH' });
+    expect(await total()).toBe(10);
+
+    // Neither a poor photo nor a station missing from the list blocks a report.
+    expect(await send(b, [])).toMatchObject({ status: 'VALID', formCheck: 'UNREAD' });
+    expect(await send(c, ['04729099990990137'])).toMatchObject({ status: 'VALID', formCheck: 'DIFFERENT' });
+
+    // A wrong form in a correction leaves the counted figures alone.
+    const mine = (await b.get('/api/me/submissions')).data.items[0];
+    expect((await send(b, [`${stream2.code}37`], { correctsId: mine.id })).status).toBe('SUSPICIOUS');
+    expect((await boss.get(`/api/results?contestId=${contest.id}`)).data.stations.confirmed).toBe(1);
   });
 
   it('keeps names unique only for stations added by hand', async () => {

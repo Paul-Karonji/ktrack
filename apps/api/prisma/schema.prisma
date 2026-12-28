@@ -113,6 +113,8 @@ model Photo {
   sha256     String
   size       Int
   mime       String
+  /// The digits in the form's QR code: IEBC station code, then form number.
+  formCode   String?
   createdAt  DateTime @default(now())
 
   uploader    User         @relation(fields: [uploaderId], references: [id])

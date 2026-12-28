@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { Station, Submission } from '@votewatch/shared';
 import type { Storage } from './common/storage';
+import { checkForm } from './form-code';
 
 export const submissionInclude = {
   photo: true,
@@ -24,6 +25,7 @@ export function toSubmission(row: SubmissionRow, storage: Storage, withObserver 
     correctsId: row.correctsId,
     hash: row.hash,
     photo: { id: row.photo.id, url: storage.url(row.photo), sha256: row.photo.sha256 },
+    formCheck: checkForm(row.photo.formCode, row.pollingStation.code),
     station: row.pollingStation,
     contest: row.contest,
     entries: row.entries.map((e) => ({ candidateId: e.candidateId, candidateName: e.candidate.name, votes: e.votes })),

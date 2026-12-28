@@ -69,6 +69,12 @@ export interface VoteLine {
   votes: number;
 }
 
+/**
+ * What the QR code on the photographed form says. DIFFERENT names another
+ * station; UNREAD proves nothing. Null when the station has no IEBC code.
+ */
+export type FormCheck = 'MATCH' | 'DIFFERENT' | 'UNREAD' | null;
+
 export interface Submission {
   id: string;
   status: SubmissionStatus;
@@ -79,6 +85,7 @@ export interface Submission {
   correctsId: string | null;
   hash: string;
   photo: { id: string; url: string; sha256: string };
+  formCheck: FormCheck;
   station: StationRef;
   contest: { id: string; name: string };
   entries: VoteLine[];

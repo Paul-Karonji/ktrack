@@ -26,6 +26,7 @@ One set of figures is counted per polling station and contest.
 - A coordinator's decision is never overridden automatically. After a rejection,
   that observer's further reports there wait for review.
 - Suspended observers' unreviewed reports are not counted.
+- A form whose QR code names another listed station is held for a coordinator.
 
 ## What protects the record
 - Each report has a SHA-256 fingerprint of its figures and its photo's bytes,
