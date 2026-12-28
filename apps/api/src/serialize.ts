@@ -4,7 +4,7 @@ import type { Storage } from './common/storage';
 
 export const submissionInclude = {
   photo: true,
-  pollingStation: { select: { id: true, name: true } },
+  pollingStation: { select: { id: true, name: true, code: true } },
   contest: { select: { id: true, name: true } },
   observer: { select: { id: true, username: true } },
   entries: { include: { candidate: { select: { name: true } } }, orderBy: { candidate: { name: 'asc' } } },
@@ -32,6 +32,13 @@ export function toSubmission(row: SubmissionRow, storage: Storage, withObserver 
 }
 
 export function toStation(s: Station): Station {
-  const { id, name, county, ward, registeredVoters, active } = s;
-  return { id, name, county, ward, registeredVoters, active };
+  const { id, name, code, county, constituency, ward, registeredVoters, active } = s;
+  return { id, name, code, county, constituency, ward, registeredVoters, active };
+}
+
+/** Matches a name, a place, or the start of an IEBC code. */
+export function stationSearch(q?: string): Prisma.PollingStationWhereInput {
+  if (!q) return {};
+  const contains = { contains: q, mode: 'insensitive' as const };
+  return { OR: [{ name: contains }, { county: contains }, { constituency: contains }, { ward: contains }, { code: { startsWith: q } }] };
 }

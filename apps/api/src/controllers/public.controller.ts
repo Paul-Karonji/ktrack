@@ -25,7 +25,7 @@ import { ZodPipe } from '../common/http';
 import { Db } from '../common/prisma';
 import { Storage } from '../common/storage';
 import { Results } from '../results';
-import { submissionInclude, toStation, toSubmission } from '../serialize';
+import { stationSearch, submissionInclude, toStation, toSubmission } from '../serialize';
 
 const SearchSchema = PageSchema.extend({ q: z.string().trim().max(80).optional() });
 const ContestQuery = SearchSchema.extend({ contestId: z.string().uuid('Choose a contest') });
@@ -81,13 +81,9 @@ export class PublicController {
 
   @Get('stations')
   async stations(@Query(new ZodPipe(SearchSchema)) q: z.output<typeof SearchSchema>): Promise<Page<Station>> {
-    const contains = q.q ? { contains: q.q, mode: 'insensitive' as const } : null;
-    const where = {
-      active: true,
-      ...(contains ? { OR: [{ name: contains }, { county: contains }, { ward: contains }] } : {}),
-    };
+    const where = { active: true, ...stationSearch(q.q) };
     const [rows, total] = await Promise.all([
-      this.db.pollingStation.findMany({ where, orderBy: { name: 'asc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.db.pollingStation.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
       this.db.pollingStation.count({ where }),
     ]);
     return { items: rows.map(toStation), total, page: q.page, pageSize: q.pageSize };
@@ -103,7 +99,9 @@ export class PublicController {
     const needle = q.q?.toLowerCase();
     const all = (await this.results.forContest(q.contestId)).stations.filter(
       ({ station }) =>
-        !needle || [station.name, station.county, station.ward].some((v) => v?.toLowerCase().includes(needle)),
+        !needle ||
+        station.code?.startsWith(needle) ||
+        [station.name, station.county, station.constituency, station.ward].some((v) => v?.toLowerCase().includes(needle)),
     );
     return paginate(all, q.page, q.pageSize);
   }

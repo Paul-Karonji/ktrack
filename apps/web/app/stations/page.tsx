@@ -47,6 +47,7 @@ function Stations({ user }: { user: SessionUser }) {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <div>
                   <p className="font-semibold">{a.station.name}</p>
+                  <p className="text-sm text-muted">{[a.station.ward, a.station.county, a.station.code].filter(Boolean).join(', ')}</p>
                   <AccountBadge value={a.status} />
                 </div>
                 {a.status === 'APPROVED' && user.status === 'APPROVED' && (
@@ -62,7 +63,7 @@ function Stations({ user }: { user: SessionUser }) {
 
       <section>
         <h2 className="mb-3">Find a station</h2>
-        <Field label="Name, ward or county">
+        <Field label="Name, place or IEBC code">
           {(p) => (
             <input
               {...p}
@@ -90,7 +91,7 @@ function Stations({ user }: { user: SessionUser }) {
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div>
                     <p className="font-semibold">{s.name}</p>
-                    <p className="text-sm text-muted">{[s.ward, s.county].filter(Boolean).join(', ')}</p>
+                    <p className="text-sm text-muted">{[s.ward, s.constituency, s.county, s.code].filter(Boolean).join(', ')}</p>
                   </div>
                   {asked.has(s.id) ? (
                     <span className="text-muted">Already requested</span>

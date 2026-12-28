@@ -87,8 +87,8 @@ export async function admin(url?: string): Promise<Client> {
   return client;
 }
 
-export async function signup(): Promise<Client> {
-  const client = new Client();
+export async function signup(url?: string): Promise<Client> {
+  const client = new Client(url);
   const username = `obs_${unique()}`;
   const res = await client.post('/api/auth/signup', { username, password: PASSWORD });
   expect(res.status).toBe(201);
@@ -116,8 +116,8 @@ export async function fixture(registeredVoters: number | null = 1000): Promise<F
 }
 
 /** An approved observer assigned to the fixture's station. */
-export async function observer(f: Fixture): Promise<Client> {
-  const client = await signup();
+export async function observer(f: Fixture, url?: string): Promise<Client> {
+  const client = await signup(url);
   await f.admin.patch(`/api/admin/observers/${client.id}/status`, { status: 'APPROVED' });
   const request = await client.post('/api/me/assignments', { pollingStationId: f.stationId });
   await f.admin.patch(`/api/admin/assignments/${request.data.id}`, { status: 'APPROVED' });

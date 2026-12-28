@@ -47,9 +47,15 @@ model User {
 
 model PollingStation {
   id               String   @id @default(uuid())
-  name             String   @unique
+  /// IEBC's 15 digits: county 3, constituency 3, ward 4, centre 3, stream 2.
+  /// Empty for stations added by hand, whose names must then be unique.
+  code             String?  @unique
+  name             String
   county           String?
+  constituency     String?
   ward             String?
+  /// The official list this row came from, for example "IEBC 2027".
+  source           String?
   registeredVoters Int?
   active           Boolean  @default(true)
   createdById      String

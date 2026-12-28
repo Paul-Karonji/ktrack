@@ -66,6 +66,7 @@ adds sample stations and candidates; close them before real use.
 | `pnpm --filter @votewatch/api run soak` | Memory and live-stream soak test |
 | `pnpm db:migrate` / `pnpm db:seed` | Apply migrations / create missing seed data |
 | `pnpm --filter @votewatch/api run db:unlock <username>` | Clear an account lock |
+| `pnpm --filter @votewatch/api run db:import-stations` | Check and load IEBC's station list ([guide](deploy/README.md#loading-the-official-polling-stations)) |
 
 Tests start their own throwaway PostgreSQL and never touch the database in
 `.env`. To use another one, set `TEST_DATABASE_URL` to a local, disposable

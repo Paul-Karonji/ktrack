@@ -96,10 +96,11 @@ const BLANK = { name: '', county: '', ward: '', registeredVoters: '' };
 
 function Stations() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
   const [form, setForm] = useState(BLANK);
   const query = useQuery({
-    queryKey: ['admin', 'stations', page],
-    queryFn: () => api<Page<Station>>(`/admin/stations?page=${page}`),
+    queryKey: ['admin', 'stations', search, page],
+    queryFn: () => api<Page<Station>>(`/admin/stations?page=${page}&q=${encodeURIComponent(search)}`),
     placeholderData: keepPreviousData,
   });
   const add = useSave(() => {
@@ -136,13 +137,27 @@ function Stations() {
           Add station
         </Button>
       </form>
+      <Field label="Find a station, place or IEBC code">
+        {(p) => (
+          <input
+            {...p}
+            type="search"
+            className="input"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        )}
+      </Field>
       {toggle.isError && <Notice tone="bad">{errorText(toggle.error)}</Notice>}
       {query.isLoading ? (
         <Loading rows={2} />
       ) : query.isError && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data!.total === 0 ? (
-        <Empty title="No stations yet" />
+        <Empty title={search ? 'No station matches' : 'No stations yet'} />
       ) : (
         <>
           <ul className="sheet divide-y divide-rule">
@@ -151,7 +166,7 @@ function Stations() {
                 <div>
                   <p className={`font-semibold ${s.active ? '' : 'text-muted line-through'}`}>{s.name}</p>
                   <p className="num text-sm text-muted">
-                    {[s.ward, s.county, s.registeredVoters && `${s.registeredVoters.toLocaleString()} voters`].filter(Boolean).join(' · ')}
+                    {[s.ward, s.constituency, s.county, s.code, s.registeredVoters && `${s.registeredVoters.toLocaleString()} voters`].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <div className="flex gap-2">

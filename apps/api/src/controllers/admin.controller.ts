@@ -46,7 +46,7 @@ import { Db, Tx, isUniqueViolation } from '../common/prisma';
 import { Storage } from '../common/storage';
 import { Groups, toGroupSubmission } from '../groups';
 import { fingerprint, isActive } from '../rules';
-import { submissionInclude, toStation, toSubmission } from '../serialize';
+import { stationSearch, submissionInclude, toStation, toSubmission } from '../serialize';
 import { BCRYPT_ROUNDS } from './auth.controller';
 
 const AccountStatus = z.enum(['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED']);
@@ -58,6 +58,7 @@ const SubmissionsQuery = PageSchema.extend({
   stationId: z.string().uuid().optional(),
   q: z.string().trim().max(80).optional(),
 });
+const StationsQuery = PageSchema.extend({ q: z.string().trim().max(80).optional() });
 const ConflictsQuery = PageSchema.extend({ state: z.enum(['open', 'resolved']).default('open') });
 
 const window = (q: { page: number; pageSize: number }) => ({ skip: (q.page - 1) * q.pageSize, take: q.pageSize });
@@ -238,10 +239,11 @@ export class AdminController {
   // ---- stations ----
 
   @Get('stations')
-  async stations(@Query(new ZodPipe(PageSchema)) q: z.output<typeof PageSchema>): Promise<Page<Station>> {
+  async stations(@Query(new ZodPipe(StationsQuery)) q: z.output<typeof StationsQuery>): Promise<Page<Station>> {
+    const where = stationSearch(q.q);
     const [rows, total] = await Promise.all([
-      this.db.pollingStation.findMany({ orderBy: { name: 'asc' }, ...window(q) }),
-      this.db.pollingStation.count(),
+      this.db.pollingStation.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }], ...window(q) }),
+      this.db.pollingStation.count({ where }),
     ]);
     return page(rows.map(toStation), total, q);
   }
@@ -350,7 +352,7 @@ export class AdminController {
       ...(q.status ? { status: q.status } : {}),
       ...(q.contestId ? { contestId: q.contestId } : {}),
       ...(q.stationId ? { pollingStationId: q.stationId } : {}),
-      ...(q.q ? { pollingStation: { name: { contains: q.q, mode: 'insensitive' as const } } } : {}),
+      ...(q.q ? { pollingStation: stationSearch(q.q) } : {}),
     };
     const [rows, total] = await Promise.all([
       this.db.submission.findMany({ where, include: submissionInclude, orderBy: { createdAt: 'desc' }, ...window(q) }),
@@ -442,7 +444,7 @@ export class AdminController {
       this.db.conflict.findMany({
         where,
         include: {
-          pollingStation: { select: { id: true, name: true } },
+          pollingStation: { select: { id: true, name: true, code: true } },
           contest: { select: { id: true, name: true } },
           members: { include: { submission: { include: submissionInclude } }, orderBy: { submission: { createdAt: 'asc' } } },
         },

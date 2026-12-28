@@ -39,6 +39,33 @@ Keep the API unreachable from the internet. Do not start the web service with
    creates sample stations and candidates: close them before real use.
 4. Start the API, then the web service. Health check: `GET /api/health`.
 
+## Loading the official polling stations
+Use the list IEBC publishes for the election being observed. On 28 December 2026
+the 2027 list was not out: do not load 2022 figures in its place.
+
+Prepare two UTF-8 CSV files, keeping codes as text so leading zeros survive:
+
+| File | Columns | Source |
+|---|---|---|
+| Stations | `code,name,ward,constituency,county,registered_voters` | IEBC's list per polling station |
+| Totals | `area,stations,voters` | IEBC's **separate** totals, not sums of the first file |
+
+`code` is IEBC's 15 digits: county 3, constituency 3, ward 4, centre 3, stream 2.
+`area` is `all`, or the first 3, 6 or 10 digits for a county, constituency or
+ward. `all` and every county are required; add constituencies and wards to catch
+more. `stations` may be blank except for `all`.
+
+```bash
+pnpm --filter "@votewatch/api..." run build
+pnpm --filter @votewatch/api run db:import-stations stations.csv totals.csv --source "IEBC 2027"
+```
+
+This only checks. Add `--apply` to import. Any problem, including one total that
+differs, stops the whole import. Importing **closes every open station that is not
+in the list**, including ones added by hand, and is recorded in the audit log with
+the file's SHA-256. It refuses to close or change a station that already has
+reports, so use a new database for each election.
+
 ## Running more than one API instance
 Live updates and rate-limit counters are held in memory per instance. Counting
 stays correct (database locks), but with several instances a viewer only hears

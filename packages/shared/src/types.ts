@@ -19,10 +19,16 @@ export interface SessionUser {
   mustChangePassword: boolean;
 }
 
-export interface Station {
+export interface StationRef {
   id: string;
   name: string;
+  /** IEBC's 15-digit code. Null for stations added by hand. */
+  code: string | null;
+}
+
+export interface Station extends StationRef {
   county: string | null;
+  constituency: string | null;
   ward: string | null;
   registeredVoters: number | null;
   active: boolean;
@@ -73,7 +79,7 @@ export interface Submission {
   correctsId: string | null;
   hash: string;
   photo: { id: string; url: string; sha256: string };
-  station: { id: string; name: string };
+  station: StationRef;
   contest: { id: string; name: string };
   entries: VoteLine[];
   observer?: { id: string; username: string };
@@ -85,7 +91,7 @@ export interface Conflict {
   createdAt: string;
   resolvedAt: string | null;
   resolution: string | null;
-  station: { id: string; name: string };
+  station: StationRef;
   contest: { id: string; name: string };
   submissions: Submission[];
 }

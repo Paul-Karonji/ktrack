@@ -21,7 +21,7 @@ function Stations({ contestId }: { contestId: string }) {
   return (
     <section aria-label="By polling station">
       <h2 className="mb-3">By polling station</h2>
-      <Field label="Find a station, ward or county">
+      <Field label="Find a station, place or IEBC code">
         {(p) => (
           <input
             {...p}
@@ -49,7 +49,7 @@ function Stations({ contestId }: { contestId: string }) {
                 <Link href={`/results/${s.station.id}?contest=${contestId}`} className="flex items-center gap-3 p-3 hover:bg-paper">
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{s.station.name}</span>
-                    <span className="block text-sm text-muted">{[s.station.ward, s.station.county].filter(Boolean).join(', ')}</span>
+                    <span className="block text-sm text-muted">{[s.station.ward, s.station.constituency, s.station.county].filter(Boolean).join(', ')}</span>
                     <ConfidenceBadge value={s.confidence} />
                   </span>
                   <span className="num text-right font-bold">{s.confidence === 'DISPUTED' ? '—' : s.totalVotes.toLocaleString()}</span>

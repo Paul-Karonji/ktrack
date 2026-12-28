@@ -51,6 +51,7 @@ export default function ConflictsPage() {
                 {c.station.name}: {c.contest.name}
               </h2>
               <p className="text-muted">
+                {c.station.code && <span className="num">IEBC code {c.station.code}. </span>}
                 {c.reason}. Opened <Time value={c.createdAt} />
                 {c.resolvedAt && ` · Resolved: ${c.resolution}`}
               </p>

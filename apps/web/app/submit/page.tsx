@@ -323,7 +323,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
             <select {...p} className="input" value={station.id} onChange={(e) => setStationId(e.target.value)}>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {[s.name, s.ward].filter(Boolean).join(', ')}
                 </option>
               ))}
             </select>

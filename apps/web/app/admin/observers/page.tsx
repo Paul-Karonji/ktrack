@@ -49,6 +49,7 @@ function Requests() {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <p>
                   <strong>{a.observer?.username}</strong> wants {a.station.name}
+                  <span className="num block text-sm text-muted">{[a.station.ward, a.station.constituency, a.station.county, a.station.code].filter(Boolean).join(' · ')}</span>
                 </p>
                 <div className="flex gap-2">
                   <Button aria-label={`Approve ${a.observer?.username} for ${a.station.name}`} onClick={() => decide(a, 'APPROVED')} disabled={change.isPending}>

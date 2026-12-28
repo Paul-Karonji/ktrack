@@ -24,7 +24,7 @@ function Detail() {
     <div className="space-y-6">
       <PageHeader
         title={data.station.name}
-        intro={[data.contest.name, data.station.ward, data.station.county].filter(Boolean).join(' · ')}
+        intro={[data.contest.name, data.station.ward, data.station.constituency, data.station.county, data.station.code].filter(Boolean).join(' · ')}
         actions={<LiveFlag />}
       />
       <Link href={`/results?contest=${encodeURIComponent(contestId)}`} className="btn-secondary">

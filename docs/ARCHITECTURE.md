@@ -17,7 +17,7 @@ No client ever holds a URL that can write to storage.
 | Table | Holds |
 |---|---|
 | `User` | Pseudonymous accounts, role, approval status, lock state |
-| `PollingStation`, `Assignment` | Stations; who may report from where (approved) |
+| `PollingStation`, `Assignment` | Stations, identified by IEBC code when official; who may report from where (approved) |
 | `Contest`, `Candidate` | The ballot, managed by coordinators |
 | `Photo` | Storage key and SHA-256 of the stored bytes |
 | `Submission`, `VoteEntry` | One ballot report and its figures; status and review |

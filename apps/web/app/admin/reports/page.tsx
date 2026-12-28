@@ -54,7 +54,7 @@ function Reports() {
             </select>
           )}
         </Field>
-        <Field label="Station name">
+        <Field label="Station, place or IEBC code">
           {(p) => <input {...p} type="search" className="input" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />}
         </Field>
       </div>
@@ -70,7 +70,7 @@ function Reports() {
             <ReportCard
               key={r.id}
               report={r}
-              title={`${r.station.name}: ${r.contest.name} · ${r.observer?.username}`}
+              title={[`${r.station.name}: ${r.contest.name}`, r.station.code, r.observer?.username].filter(Boolean).join(' · ')}
               actions={
                   <div className="flex flex-wrap gap-2">
                     {DECISIONS.filter(([to]) => (r.status === 'SUPERSEDED' ? to === 'INVALID' : to !== r.status || !r.reviewed)).map(([to, label, style]) => (
@@ -88,7 +88,7 @@ function Reports() {
       {deciding && (
         <DecisionDialog
           title={`${deciding.label} this report?`}
-          description={`${deciding.report.station.name}, ${deciding.report.contest.name}, filed by ${deciding.report.observer?.username}.`}
+          description={`${deciding.report.station.name}${deciding.report.station.code ? ` (${deciding.report.station.code})` : ''}, ${deciding.report.contest.name}, filed by ${deciding.report.observer?.username}.`}
           confirm={deciding.label}
           onClose={() => setDeciding(null)}
           onConfirm={async (comment) => {
