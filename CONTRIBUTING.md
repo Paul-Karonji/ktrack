@@ -6,7 +6,7 @@ Thank you for your interest in contributing to KTrack! We welcome contributions 
 
 ## Code of Conduct
 
-KTrack is dedicated to providing a welcoming and harassment-free experience for everyone. Please be respectful and constructive in all discussions, issues, and pull requests.
+KTrack is dedicated to providing a welcoming and harassment-free experience for everyone. Please be respectful and constructive in all discussions, issues, and pull requests. Read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for the standards and how to report incidents.
 
 ---
 
@@ -35,6 +35,13 @@ Tests use a throwaway database; never point them at real data.
 - Never commit secrets, `.env` files, real observer data or notes about where and
   how you personally deploy the project, including in tests.
 
+## Reporting security issues
+Do not open a public issue for an unfixed vulnerability. Follow
+[SECURITY.md](SECURITY.md) to report it privately.
+
 ## Commits
 Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`,
 `test:`, `docs:`, `refactor:`, `chore:`.
+
+By contributing, you agree that your contributions are licensed under the
+[MIT Licence](LICENSE).
