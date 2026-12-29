@@ -1,0 +1,11 @@
+# KTrack reverse proxy. KTRACK_HOSTNAME comes from .env (the public hostname
+# whose DNS A record points at this server). Caddy obtains and renews HTTPS.
+# Photos are served directly from Cloudflare R2 (R2_PUBLIC_URL), not through here.
+
+{$KTRACK_HOSTNAME} {
+	# Next.js server, which also proxies /api/* to the API on the private network.
+	reverse_proxy web:3000 {
+		# Flush immediately so the live-update event stream is not buffered.
+		flush_interval -1
+	}
+}

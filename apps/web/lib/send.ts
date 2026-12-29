@@ -1,4 +1,4 @@
-import type { Submission } from '@votewatch/shared';
+import type { Submission } from '@ktrack/shared';
 import { api, errorText, isNetworkFailure } from './api';
 import { Draft, deleteDraft, getDraft, saveDraft } from './drafts';
 
@@ -7,7 +7,7 @@ export type SendResult = { state: 'sent'; report: Submission } | { state: 'waiti
 const inFlight = new Map<string, Promise<SendResult>>();
 
 /** Fired after every attempt, including ones made in the background. */
-export const SENT_EVENT = 'vw:sent';
+export const SENT_EVENT = 'kt:sent';
 export const isSending = (key: string) => inFlight.has(key);
 
 /** Uploads the photo, then the figures. Each finished step is remembered. */

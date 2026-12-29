@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode } from 'react';
-import type { Role, SessionUser } from '@votewatch/shared';
+import type { Role, SessionUser } from '@ktrack/shared';
 import { useRequireRole } from '@/lib/auth';
 import { ErrorState, Loading } from './ui';
 

@@ -11,7 +11,7 @@ export class ApiError extends Error {
 export const isNetworkFailure = (error: unknown) =>
   !(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429;
 
-export const SESSION_EXPIRED = 'vw:session-expired';
+export const SESSION_EXPIRED = 'kt:session-expired';
 
 function csrfToken(): string {
   return document.cookie.match(/(?:^|;\s*)vw_csrf=([^;]+)/)?.[1] ?? '';

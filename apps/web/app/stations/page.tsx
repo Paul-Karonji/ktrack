@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Page, SessionUser, Station } from '@votewatch/shared';
+import type { Page, SessionUser, Station } from '@ktrack/shared';
 import { Guard } from '@/components/guard';
 import { AccountBadge, Button, Empty, ErrorState, Field, Loading, Notice, PageHeader, Pager } from '@/components/ui';
 import { api, errorText } from '@/lib/api';

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { Conflict, Page } from '@votewatch/shared';
+import type { Conflict, Page } from '@ktrack/shared';
 import { DecisionDialog } from '@/components/decision';
 import { ReportCard } from '@/components/evidence';
 import { Empty, ErrorState, Loading, PageHeader, Pager, Time } from '@/components/ui';

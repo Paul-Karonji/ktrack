@@ -1,7 +1,7 @@
-# Deploying VoteWatch
+# Deploying KTrack
 
-Nothing here has been deployed. The Docker images have not been built either;
-treat them as a starting point and test them before relying on them.
+Treat these notes as a starting point and test the stack on the target host
+before relying on it.
 
 ## Pieces
 | Piece | Notes |
@@ -31,6 +31,56 @@ single address it has worked out itself:
 Keep the API unreachable from the internet. Do not start the web service with
 `next start`: that passes a visitor's own header through.
 
+## Single host with Docker Compose (test / small deployment)
+`docker-compose.yml` runs Caddy (public 80/443, automatic HTTPS), web and api on
+one server. Data stays in managed services: PostgreSQL 15+ (for example
+Supabase, session pooler on port 5432) and a Cloudflare R2 bucket with public
+read URLs. Only Caddy publishes ports; api and web stay on the private Docker
+network. With no database or object store on the box, a 1 GB RAM / 1 shared
+vCPU host is comfortable for **testing**; 2 GB+ RAM and a dedicated core or
+two is better for real load.
+
+1. Point a hostname's DNS A record at the server's public IP. For a temporary
+   test hostname use `<ip-with-dashes>.sslip.io` (for example
+   `203-0-113-10.sslip.io`). Open only 80/443 to the world and 22 to your own
+   IP in both the cloud firewall and the host firewall.
+2. Install Docker and the Compose plugin, then on a 1 GB host add swap:
+   ```bash
+   sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+3. Copy this repository to the server (for example `/opt/ktrack`), then:
+   ```bash
+   cd /opt/ktrack
+   cp deploy/production.env.example .env
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"   # generate secrets
+   ```
+   Fill in `.env`: `DATABASE_URL` (Supabase session pooler or another PostgreSQL
+   15+), `JWT_SECRET`, and the five `R2_*` values for your bucket.
+   `R2_PUBLIC_URL`'s origin is baked into the web image's Content-Security-Policy
+   at build time. `chmod 600 .env`.
+4. Build and start. Build on a machine with more RAM if you can, or let the
+   server use its swap (slow on 1/8 OCPU):
+   ```bash
+   sudo docker compose build
+   sudo docker compose run --rm api pnpm exec prisma migrate deploy   # skip if the database is already migrated
+   sudo docker compose run --rm -e ADMIN_USERNAME=<name> -e ADMIN_PASSWORD=<12+ chars> api pnpm exec tsx prisma/seed.ts   # first time only
+   sudo docker compose up -d
+   sudo docker compose ps
+   ```
+   The seed also creates sample stations and candidates: close them before real use.
+5. Check `https://<KTRACK_HOSTNAME>/api/health` returns OK and the site loads
+   over HTTPS. Caddy obtains the certificate on first request.
+6. Schedule backups: `deploy/backup.sh` writes a nightly compressed `pg_dump`
+   of the managed database to `/opt/ktrack/backups` (keep 14 days). Copy dumps
+   off the server and record the audit chain head elsewhere. Photos live in R2;
+   copy them to a second bucket separately if you want an independent copy.
+
+Changing `KTRACK_HOSTNAME` later means updating `KTRACK_HOSTNAME`, `WEB_ORIGIN`
+and `R2_PUBLIC_URL` (if the photo origin changes) in `.env` and rebuilding the
+web image.
+
 ## Release steps
 1. Back up the database.
 2. `prisma migrate deploy` (from the API image).
@@ -56,8 +106,8 @@ ward. `all` and every county are required; add constituencies and wards to catch
 more. `stations` may be blank except for `all`.
 
 ```bash
-pnpm --filter "@votewatch/api..." run build
-pnpm --filter @votewatch/api run db:import-stations stations.csv totals.csv --source "IEBC 2027"
+pnpm --filter "@ktrack/api..." run build
+pnpm --filter @ktrack/api run db:import-stations stations.csv totals.csv --source "IEBC 2027"
 ```
 
 This only checks. Add `--apply` to import. Any problem, including one total that

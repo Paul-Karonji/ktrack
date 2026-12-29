@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import type { StationDetail } from '@votewatch/shared';
+import type { StationDetail } from '@ktrack/shared';
 import { ReportCard } from '@/components/evidence';
 import { LiveFlag } from '@/components/results-view';
 import { ConfidenceBadge, ErrorState, Loading, PageHeader, VoteTable } from '@/components/ui';

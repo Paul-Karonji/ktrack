@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { AuditEntry, AuditVerification, Page } from '@votewatch/shared';
+import type { AuditEntry, AuditVerification, Page } from '@ktrack/shared';
 import { Button, ErrorState, Loading, Notice, PageHeader, Pager, Time } from '@/components/ui';
 import { api } from '@/lib/api';
 

@@ -13,7 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { ReactNode, useEffect, useId, useRef, useState } from 'react';
-import type { AccountStatus, Confidence, SubmissionStatus, VoteLine } from '@votewatch/shared';
+import type { AccountStatus, Confidence, SubmissionStatus, VoteLine } from '@ktrack/shared';
 import { errorText } from '@/lib/api';
 
 export function PageHeader({ title, intro, actions }: { title: string; intro?: ReactNode; actions?: ReactNode }) {
@@ -32,7 +32,7 @@ export function PageHeader({ title, intro, actions }: { title: string; intro?: R
 /** Each screen names itself, for tabs and screen readers. */
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = `${title} | VoteWatch`;
+    document.title = `${title} | KTrack`;
   }, [title]);
 }
 

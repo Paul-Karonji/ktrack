@@ -96,7 +96,7 @@ async function main() {
     throw new Error(`Nothing was imported. ${problems.length} problems:\n  ${problems.slice(0, SHOWN).join('\n  ')}${more}`);
   }
 
-  if (process.env.VOTEWATCH_SKIP_DOTENV !== '1') {
+  if (process.env.KTRACK_SKIP_DOTENV !== '1') {
     dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
   }
   const db = new Db();

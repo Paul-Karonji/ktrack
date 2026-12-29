@@ -175,7 +175,7 @@ importers:
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
-      '@votewatch/shared':
+      '@ktrack/shared':
         specifier: workspace:*
         version: link:packages/shared
       eslint:
@@ -223,7 +223,7 @@ importers:
       '@prisma/client':
         specifier: ^6.4.1
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
-      '@votewatch/shared':
+      '@ktrack/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       bcrypt:
@@ -293,7 +293,7 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.66.0
         version: 5.103.2(react@19.3.0)
-      '@votewatch/shared':
+      '@ktrack/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       dotenv:

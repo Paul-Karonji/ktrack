@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Radio, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { Contest, ContestResults } from '@votewatch/shared';
+import type { Contest, ContestResults } from '@ktrack/shared';
 import { api } from '@/lib/api';
 import { useLiveUpdates } from '@/lib/live';
 import { Badge, Empty, ErrorState, Loading } from './ui';

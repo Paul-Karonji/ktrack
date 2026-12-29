@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Page, StationResult } from '@votewatch/shared';
+import type { Page, StationResult } from '@ktrack/shared';
 import { ContestTabs, LiveFlag, Totals, useContestChoice } from '@/components/results-view';
 import { ConfidenceBadge, Empty, ErrorState, Field, Loading, PageHeader, Pager } from '@/components/ui';
 import { api } from '@/lib/api';

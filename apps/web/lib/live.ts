@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { TallyEvent } from '@votewatch/shared';
+import type { TallyEvent } from '@ktrack/shared';
 
 const BURST_MS = 500;
 const MAX_WAIT_MS = 30_000;

@@ -62,7 +62,7 @@ describe('access control', () => {
     const sub = boss.id;
     const exp = Math.floor(Date.now() / 1000) + 600;
     const secret = process.env.TEST_JWT_SECRET!;
-    expect((await withCookie(token({ sub, tv: 99, exp }, 'votewatch-jwt-secret-key-2026')).get('/api/auth/me')).status).toBe(401);
+    expect((await withCookie(token({ sub, tv: 99, exp }, 'ktrack-jwt-secret-key-2026')).get('/api/auth/me')).status).toBe(401);
     const row = await db.user.findUniqueOrThrow({ where: { id: sub } });
     expect((await withCookie(token({ sub, tv: row.tokenVersion, exp }, secret)).get('/api/auth/me')).status).toBe(200);
     expect((await withCookie(token({ sub, tv: row.tokenVersion, exp: 1000 }, secret)).get('/api/auth/me')).status).toBe(401);

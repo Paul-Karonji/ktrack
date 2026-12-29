@@ -13,13 +13,13 @@ export const apiDir = path.resolve(__dirname, '..');
  * stopping the database removes. Test workers inherit it from the environment.
  */
 function runDir(): string {
-  process.env.VOTEWATCH_TEST_DIR ??= mkdtempSync(path.join(os.tmpdir(), 'vw-run-'));
-  return process.env.VOTEWATCH_TEST_DIR;
+  process.env.KTRACK_TEST_DIR ??= mkdtempSync(path.join(os.tmpdir(), 'ktrack-run-'));
+  return process.env.KTRACK_TEST_DIR;
 }
 
 function removeRunDir(): void {
-  if (process.env.VOTEWATCH_TEST_DIR) rmSync(process.env.VOTEWATCH_TEST_DIR, { recursive: true, force: true });
-  delete process.env.VOTEWATCH_TEST_DIR;
+  if (process.env.KTRACK_TEST_DIR) rmSync(process.env.KTRACK_TEST_DIR, { recursive: true, force: true });
+  delete process.env.KTRACK_TEST_DIR;
 }
 
 export function freePort(): Promise<number> {
@@ -53,12 +53,12 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
   runDir();
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   keepFailureExitCode();
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'vw-pg-'));
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ktrack-pg-'));
   const port = await freePort();
   const pg = new EmbeddedPostgres({
     databaseDir: dir,
-    user: 'vw',
-    password: 'vw',
+    user: 'ktrack',
+    password: 'ktrack',
     port,
     persistent: false,
     onLog: () => {},
@@ -66,9 +66,9 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
   });
   await pg.initialise();
   await pg.start();
-  await pg.createDatabase('votewatch_test');
+  await pg.createDatabase('ktrack_test');
   return {
-    url: `postgresql://vw:vw@127.0.0.1:${port}/votewatch_test?connection_limit=20`,
+    url: `postgresql://ktrack:ktrack@127.0.0.1:${port}/ktrack_test?connection_limit=20`,
     stop: async () => {
       await pg.stop();
       rmSync(dir, { recursive: true, force: true });
@@ -80,7 +80,7 @@ export async function startDatabase(): Promise<{ url: string; stop: () => Promis
 export function testEnv(databaseUrl: string): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    VOTEWATCH_SKIP_DOTENV: '1',
+    KTRACK_SKIP_DOTENV: '1',
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
     JWT_SECRET: randomBytes(32).toString('hex'),

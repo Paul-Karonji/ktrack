@@ -17,7 +17,7 @@ export default function HomePage() {
       <section className="border-b-2 border-ink pb-6">
         <h1 className="max-w-2xl text-3xl sm:text-4xl">Count what the signed sheet says.</h1>
         <p className="mt-3 max-w-2xl text-muted">
-          VoteWatch is a citizen parallel tally. It does not run elections or declare winners.
+          KTrack (Kenya Track) is a citizen parallel tally. It does not run elections or declare winners.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link href="/results" className="btn-primary">

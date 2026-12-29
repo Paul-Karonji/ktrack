@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
-import type { Submission, Verification } from '@votewatch/shared';
+import type { Submission, Verification } from '@ktrack/shared';
 import { api, errorText } from '@/lib/api';
 import { Badge, Button, Notice, ReportBadge, Time, VoteTable } from './ui';
 

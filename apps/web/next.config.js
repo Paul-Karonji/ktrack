@@ -21,7 +21,7 @@ const csp = [
 
 /** @type {import('next').NextConfig} */
 module.exports = {
-  transpilePackages: ['@votewatch/shared'],
+  transpilePackages: ['@ktrack/shared'],
   reactStrictMode: true,
   poweredByHeader: false,
   // Compression would buffer the live-update stream that passes through the proxy.

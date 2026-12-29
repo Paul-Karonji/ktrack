@@ -16,15 +16,15 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: vw
-          POSTGRES_PASSWORD: vw
-          POSTGRES_DB: votewatch_test
+          POSTGRES_USER: ktrack
+          POSTGRES_PASSWORD: ktrack
+          POSTGRES_DB: ktrack_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U vw" --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-cmd "pg_isready -U ktrack" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # A throwaway database that disappears with the job.
-      TEST_DATABASE_URL: postgresql://vw:vw@localhost:5432/votewatch_test
+      TEST_DATABASE_URL: postgresql://ktrack:ktrack@localhost:5432/ktrack_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

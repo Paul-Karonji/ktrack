@@ -13,8 +13,8 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import { Contest, ContestResults, Page, PageSchema, Station, StationDetail, StationResult, Verification } from '@votewatch/shared';
-import { sha256, submissionHash } from '@votewatch/shared/server';
+import { Contest, ContestResults, Page, PageSchema, Station, StationDetail, StationResult, Verification } from '@ktrack/shared';
+import { sha256, submissionHash } from '@ktrack/shared/server';
 import type { Request } from 'express';
 import type { Observable } from 'rxjs';
 import { z } from 'zod';

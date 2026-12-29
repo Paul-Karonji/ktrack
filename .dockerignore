@@ -9,3 +9,5 @@
 .superpowers
 test-results
 playwright-report
+deploy/private
+*.deployment.md
