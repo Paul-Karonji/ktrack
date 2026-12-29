@@ -94,3 +94,4 @@ playwright-report/
 # Private local deployment notes (never commit)
 deploy/private/
 *.deployment.md
+/DEPLOYMENT.md
