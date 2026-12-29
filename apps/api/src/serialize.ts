@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { Station, Submission } from '@votewatch/shared';
+import type { Station, Submission } from '@ktrack/shared';
 import type { Storage } from './common/storage';
 import { checkForm } from './form-code';
 

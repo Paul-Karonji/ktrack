@@ -1,5 +1,5 @@
 # ==============================================================================
-# VoteWatch Comprehensive .gitignore
+# KTrack Comprehensive .gitignore
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
@@ -90,3 +90,7 @@ docs/superpowers/
 .local-storage/
 test-results/
 playwright-report/
+
+# Private local deployment notes (never commit)
+deploy/private/
+*.deployment.md

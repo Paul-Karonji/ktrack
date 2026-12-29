@@ -31,8 +31,8 @@ import {
   Submission,
   SubmissionInput,
   SubmissionSchema,
-} from '@votewatch/shared';
-import { sha256, submissionHash } from '@votewatch/shared/server';
+} from '@ktrack/shared';
+import { sha256, submissionHash } from '@ktrack/shared/server';
 import { z } from 'zod';
 import { config } from '../config';
 import { Audit } from '../common/audit';

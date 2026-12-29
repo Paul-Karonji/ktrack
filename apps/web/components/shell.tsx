@@ -121,7 +121,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Link href="/" className="flex min-h-[44px] items-center gap-2 text-lg font-bold">
             <FileCheck2 aria-hidden className="h-6 w-6 text-accent" />
-            VoteWatch
+            <span>KTrack</span>
+            <span className="hidden text-sm font-normal text-muted sm:inline">Kenya Track</span>
           </Link>
           <div className="flex items-center gap-2">
             {user ? (

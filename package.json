@@ -1,5 +1,5 @@
 {
-  "name": "votewatch",
+  "name": "ktrack",
   "version": "0.1.0",
   "private": true,
   "description": "Secure election observation and real-time vote tallying platform",
@@ -11,16 +11,16 @@
     "lint": "eslint .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:e2e": "turbo run build --filter=@votewatch/shared --filter=@votewatch/api && playwright test",
-    "db:migrate": "pnpm --filter @votewatch/api run db:migrate",
-    "db:seed": "pnpm --filter @votewatch/api run db:seed",
+    "test:e2e": "turbo run build --filter=@ktrack/shared --filter=@ktrack/api && playwright test",
+    "db:migrate": "pnpm --filter @ktrack/api run db:migrate",
+    "db:seed": "pnpm --filter @ktrack/api run db:seed",
     "clean": "turbo run clean"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@votewatch/shared": "workspace:*",
+    "@ktrack/shared": "workspace:*",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",

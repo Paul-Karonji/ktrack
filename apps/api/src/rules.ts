@@ -1,5 +1,5 @@
 /** Counting rules for one polling station and contest. Pure functions. */
-import type { Confidence, SubmissionStatus } from '@votewatch/shared';
+import type { Confidence, SubmissionStatus } from '@ktrack/shared';
 
 export interface GroupSubmission {
   id: string;

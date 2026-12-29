@@ -1,6 +1,6 @@
-# VoteWatch architecture
+# KTrack architecture
 
-VoteWatch is a citizen parallel tally. It is not an official election system.
+KTrack (Kenya Track) is a citizen parallel tally. It is not an official election system.
 
 ## Shape
 ```

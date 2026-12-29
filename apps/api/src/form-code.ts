@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { Logger } from '@nestjs/common';
-import type { FormCheck } from '@votewatch/shared';
+import type { FormCheck } from '@ktrack/shared';
 import sharp from 'sharp';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 

@@ -31,7 +31,7 @@ const STORE = 'drafts';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('votewatch', 1);
+    const request = indexedDB.open('ktrack', 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'key' });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -53,7 +53,7 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 
-const announce = () => window.dispatchEvent(new Event('vw:drafts'));
+const announce = () => window.dispatchEvent(new Event('kt:drafts'));
 
 export const getDraft = (key: string) => run<Draft | undefined>('readonly', (s) => s.get(key));
 

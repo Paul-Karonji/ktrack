@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
-import { PASSWORD_MIN, SessionUser, USERNAME_HINT } from '@votewatch/shared';
+import { PASSWORD_MIN, SessionUser, USERNAME_HINT } from '@ktrack/shared';
 import { api, errorText, safeNext } from '@/lib/api';
 import { homeFor, useSession } from '@/lib/auth';
 import { Button, Field, Notice, useTitle } from './ui';

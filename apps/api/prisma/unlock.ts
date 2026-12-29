@@ -1,9 +1,9 @@
-/** Clears an account lock from the server: pnpm --filter @votewatch/api run db:unlock <username> */
+/** Clears an account lock from the server: pnpm --filter @ktrack/api run db:unlock <username> */
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 
-if (process.env.VOTEWATCH_SKIP_DOTENV !== '1') {
+if (process.env.KTRACK_SKIP_DOTENV !== '1') {
   dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 }
 

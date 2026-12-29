@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { AccountStatus, Assignment, Observer, Page } from '@votewatch/shared';
+import type { AccountStatus, Assignment, Observer, Page } from '@ktrack/shared';
 import { AccountBadge, Button, Dialog, Empty, ErrorState, Field, Loading, Notice, PageHeader, Pager } from '@/components/ui';
 import { announce } from '@/lib/announce';
 import { api, errorText } from '@/lib/api';

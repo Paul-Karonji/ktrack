@@ -1,7 +1,7 @@
 /**
  * Soak test on a throwaway database: repeated rounds of submissions and live
  * stream connections, sampling the server's heap after a forced collection.
- * Run with: pnpm --filter @votewatch/api run soak
+ * Run with: pnpm --filter @ktrack/api run soak
  */
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';

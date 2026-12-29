@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an improvement to KTrack.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        KTrack counts what signed polling-station sheets say and keeps the evidence checkable. The clearest proposals explain the problem first, then the change.
+        Do not include real observer data or polling-station forms.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Who is affected (observer, coordinator, public viewer, contributor) and when?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should KTrack do differently?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: integrity
+    attributes:
+      label: Effect on the counting and audit rules
+      description: Would this change how figures are counted, reviewed or hashed? See the README and docs/ARCHITECTURE.md.

@@ -1,0 +1,73 @@
+# KTrack stack for a single small host.
+# Data lives in managed services: PostgreSQL 15+ (for example Supabase, session
+# pooler on port 5432) and a Cloudflare R2 bucket for photos. This file runs only
+# Caddy (public 80/443, automatic HTTPS), web and api.
+# Copy deploy/production.env.example to .env in this directory and fill it in first.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    image: ktrack-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      WEB_ORIGIN: ${WEB_ORIGIN}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      PORT: "4000"
+      STORAGE_DRIVER: r2
+      R2_ENDPOINT: ${R2_ENDPOINT}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL}
+      NODE_OPTIONS: --max-old-space-size=256
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        API_URL: ${API_URL:-http://api:4000}
+        R2_PUBLIC_URL: ${R2_PUBLIC_URL}
+    image: ktrack-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_URL: ${API_URL:-http://api:4000}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL}
+      WEB_PORT: "3000"
+      EDGE_PROXY_HOPS: ${EDGE_PROXY_HOPS:-1}
+      NODE_OPTIONS: --max-old-space-size=256
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      KTRACK_HOSTNAME: ${KTRACK_HOSTNAME}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

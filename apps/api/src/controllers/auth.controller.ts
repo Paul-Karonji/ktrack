@@ -14,7 +14,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import * as bcrypt from 'bcrypt';
 import type { Request, Response } from 'express';
-import { ChangePasswordSchema, LoginSchema, SessionUser, SignupSchema } from '@votewatch/shared';
+import { ChangePasswordSchema, LoginSchema, SessionUser, SignupSchema } from '@ktrack/shared';
 import { z } from 'zod';
 import { config } from '../config';
 import { Audit } from '../common/audit';

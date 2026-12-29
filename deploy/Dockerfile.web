@@ -1,6 +1,6 @@
 # Build from the repository root. The API address and the photo host are fixed
 # at build time:
-#   docker build -f deploy/Dockerfile.web -t votewatch-web \
+#   docker build -f deploy/Dockerfile.web -t ktrack-web \
 #     --build-arg API_URL=http://api:4000 --build-arg R2_PUBLIC_URL=https://photos.example.org .
 FROM node:24-slim AS build
 RUN npm install -g pnpm@12.10.1
@@ -8,12 +8,12 @@ WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile --filter "@votewatch/web..."
+RUN pnpm install --frozen-lockfile --filter "@ktrack/web..."
 COPY packages/shared packages/shared
 COPY apps/web apps/web
 ARG API_URL
 ARG R2_PUBLIC_URL
-RUN test -n "$API_URL" && API_URL="$API_URL" R2_PUBLIC_URL="$R2_PUBLIC_URL" NODE_ENV=production pnpm --filter "@votewatch/web..." run build
+RUN test -n "$API_URL" && API_URL="$API_URL" R2_PUBLIC_URL="$R2_PUBLIC_URL" NODE_ENV=production pnpm --filter "@ktrack/web..." run build
 
 FROM build
 ENV NODE_ENV=production

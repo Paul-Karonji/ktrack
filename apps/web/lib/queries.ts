@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { Assignment } from '@votewatch/shared';
+import type { Assignment } from '@ktrack/shared';
 import { api } from './api';
 
 export function useAssignments() {

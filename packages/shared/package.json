@@ -1,8 +1,8 @@
 {
-  "name": "@votewatch/shared",
+  "name": "@ktrack/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "Shared TypeScript types, Zod schemas, and cryptographic utilities for VoteWatch",
+  "description": "Shared TypeScript types, Zod schemas, and cryptographic utilities for KTrack",
   "license": "MIT",
   "author": "Paul Karonji",
   "main": "./dist/index.js",

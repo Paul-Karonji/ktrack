@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Page, Submission } from '@votewatch/shared';
+import type { Page, Submission } from '@ktrack/shared';
 import { ReportCard } from '@/components/evidence';
 import { Guard } from '@/components/guard';
 import { Empty, ErrorState, Loading, PageHeader, Pager } from '@/components/ui';

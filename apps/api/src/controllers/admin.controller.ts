@@ -35,7 +35,7 @@ import {
   StationSchema,
   StationUpdateSchema,
   Submission,
-} from '@votewatch/shared';
+} from '@ktrack/shared';
 import { z } from 'zod';
 import { Audit } from '../common/audit';
 import { CurrentUser, RequireRole } from '../common/auth';

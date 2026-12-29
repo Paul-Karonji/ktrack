@@ -1,5 +1,5 @@
 import { Injectable, MessageEvent, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
-import type { TallyEvent } from '@votewatch/shared';
+import type { TallyEvent } from '@ktrack/shared';
 import { Observable, Subject, interval, map, merge, take, takeUntil, timer } from 'rxjs';
 
 const HEARTBEAT_MS = 25_000;

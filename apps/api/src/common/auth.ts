@@ -11,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import type { Role, SessionUser } from '@votewatch/shared';
+import type { Role, SessionUser } from '@ktrack/shared';
 import { config } from '../config';
 import { Db } from './prisma';
 
@@ -21,9 +21,9 @@ const DEVICE_COOKIE = 'vw_device';
 const DEVICE_SECONDS = 90 * 24 * 60 * 60;
 const SESSION_SECONDS = 8 * 60 * 60;
 
-const PUBLIC = 'vw:public';
-const ROLE = 'vw:role';
-const ALLOW_PASSWORD_CHANGE = 'vw:pwchange';
+const PUBLIC = 'kt:public';
+const ROLE = 'kt:role';
+const ALLOW_PASSWORD_CHANGE = 'kt:pwchange';
 
 /** Routes need a session unless marked public. */
 export const Public = () => SetMetadata(PUBLIC, true);

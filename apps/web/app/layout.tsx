@@ -4,8 +4,8 @@ import { Shell } from '@/components/shell';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'VoteWatch: unofficial citizen tally', template: '%s | VoteWatch' },
-  description: 'An independent citizen parallel tally. These are not official election results.',
+  title: { default: 'KTrack: unofficial citizen tally', template: '%s | KTrack' },
+  description: 'KTrack (Kenya Track) is an independent citizen parallel tally. These are not official election results.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#14213d' };
 

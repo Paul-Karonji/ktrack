@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
-if (process.env.VOTEWATCH_SKIP_DOTENV !== '1') {
+if (process.env.KTRACK_SKIP_DOTENV !== '1') {
   dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 }
 

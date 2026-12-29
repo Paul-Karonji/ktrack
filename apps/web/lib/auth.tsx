@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import type { Role, SessionUser } from '@votewatch/shared';
+import type { Role, SessionUser } from '@ktrack/shared';
 import { ApiError, SESSION_EXPIRED, api } from './api';
 
 const KEY = ['session'];

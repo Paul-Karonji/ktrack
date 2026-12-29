@@ -1,13 +1,20 @@
-# VoteWatch
+# KTrack (Kenya Track)
 
-An independent citizen parallel vote tally for Kenyan-style elections. Approved
+[![CI](https://github.com/Paul-Karonji/ktrack/actions/workflows/ci.yml/badge.svg)](https://github.com/Paul-Karonji/ktrack/actions/workflows/ci.yml)
+
+**KTrack** — short for **Kenya Track** — is an independent citizen parallel vote
+tally for Kenyan elections. Approved
 observers photograph the signed polling station sheet (IEBC Form 34A) and enter
 its figures; disagreements are set aside for a coordinator; the public sees a
 live, clearly unofficial tally with the evidence behind it.
 
 > [!IMPORTANT]
-> VoteWatch is **not** an electoral body. It does not run elections, certify
+> KTrack is **not** an electoral body. It does not run elections, certify
 > results or declare winners. Only the IEBC does.
+
+> [!NOTE]
+> KTrack is under active development. Read the known limits in
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-limits) before relying on it.
 
 ## How figures are counted
 One set of figures is counted per polling station and contest.
@@ -43,8 +50,8 @@ Needs Node.js 22+, pnpm 12 ([install](https://pnpm.io/installation)) and a
 PostgreSQL 15+ database. No cloud account is needed with local photo storage.
 
 ```bash
-git clone https://github.com/Paul-Karonji/Votewatch.git
-cd Votewatch
+git clone https://github.com/Paul-Karonji/ktrack.git
+cd ktrack
 pnpm install
 cp .env.example .env      # then set DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD
 pnpm db:migrate
@@ -64,10 +71,10 @@ adds sample stations and candidates; close them before real use.
 | `pnpm lint` / `pnpm typecheck` | Static checks |
 | `pnpm test` | Unit and API integration tests |
 | `pnpm test:e2e` | Browser journeys (uses the installed Google Chrome) |
-| `pnpm --filter @votewatch/api run soak` | Memory and live-stream soak test |
+| `pnpm --filter @ktrack/api run soak` | Memory and live-stream soak test |
 | `pnpm db:migrate` / `pnpm db:seed` | Apply migrations / create missing seed data |
-| `pnpm --filter @votewatch/api run db:unlock <username>` | Clear an account lock |
-| `pnpm --filter @votewatch/api run db:import-stations` | Check and load IEBC's station list ([guide](deploy/README.md#loading-the-official-polling-stations)) |
+| `pnpm --filter @ktrack/api run db:unlock <username>` | Clear an account lock |
+| `pnpm --filter @ktrack/api run db:import-stations` | Check and load IEBC's station list ([guide](deploy/README.md#loading-the-official-polling-stations)) |
 
 Tests start their own throwaway PostgreSQL and never touch the database in
 `.env`. To use another one, set `TEST_DATABASE_URL` to a local, disposable
@@ -82,5 +89,12 @@ e2e             Browser journeys
 deploy          Dockerfiles and deployment guide
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [deploy/README.md](deploy/README.md)
-and [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [deploy/README.md](deploy/README.md).
+Licensed under [MIT](LICENSE).
+
+## Contributing and security
+
+Contributions are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md) and our
+[Code of Conduct](CODE_OF_CONDUCT.md). Please report security problems privately
+as described in [SECURITY.md](SECURITY.md); do not open a public issue for an
+unfixed vulnerability.

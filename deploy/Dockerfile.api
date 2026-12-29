@@ -1,17 +1,17 @@
-# Build from the repository root:  docker build -f deploy/Dockerfile.api -t votewatch-api .
+# Build from the repository root:  docker build -f deploy/Dockerfile.api -t ktrack-api .
 FROM node:24-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && npm install -g pnpm@12.10.1
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
-RUN pnpm install --frozen-lockfile --filter "@votewatch/api..."
+RUN pnpm install --frozen-lockfile --filter "@ktrack/api..."
 COPY packages/shared packages/shared
 COPY apps/api apps/api
-RUN pnpm --filter "@votewatch/api..." run build
+RUN pnpm --filter "@ktrack/api..." run build
 
 FROM build
-ENV NODE_ENV=production VOTEWATCH_SKIP_DOTENV=1 TRUST_PROXY=1
+ENV NODE_ENV=production KTRACK_SKIP_DOTENV=1 TRUST_PROXY=1
 USER node
 WORKDIR /repo/apps/api
 EXPOSE 4000

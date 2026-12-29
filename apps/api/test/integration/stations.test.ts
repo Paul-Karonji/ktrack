@@ -48,7 +48,7 @@ describe('station import', () => {
   const url = new URL(process.env.TEST_DB_URL!);
   url.searchParams.set('schema', 'station_import');
   const env = testEnv(url.toString());
-  const dir = mkdtempSync(path.join(process.env.VOTEWATCH_TEST_DIR!, 'lists-'));
+  const dir = mkdtempSync(path.join(process.env.KTRACK_TEST_DIR!, 'lists-'));
   let db: PrismaClient;
   let api: Awaited<ReturnType<typeof startApi>>;
 

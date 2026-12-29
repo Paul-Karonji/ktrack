@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 
 // One env file for the whole repo. Variables already set in the process win.
-if (process.env.VOTEWATCH_SKIP_DOTENV !== '1') {
+if (process.env.KTRACK_SKIP_DOTENV !== '1') {
   dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 }
 
@@ -18,7 +18,7 @@ const EnvSchema = z
     JWT_SECRET: z
       .string({ required_error: 'is required' })
       .min(32, 'must be at least 32 characters')
-      .refine((v) => !/replace-with|changeme|votewatch-jwt-secret/i.test(v), 'is a placeholder; generate a random one'),
+      .refine((v) => !/replace-with|changeme|ktrack-jwt-secret/i.test(v), 'is a placeholder; generate a random one'),
     WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
     COOKIE_SECURE: optional,
     TRUST_PROXY: count(0),

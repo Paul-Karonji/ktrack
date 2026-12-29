@@ -5,7 +5,7 @@ import { Camera, CheckCircle2, ImageUp } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import type { Contest, Page, SessionUser, Station, Submission } from '@votewatch/shared';
+import type { Contest, Page, SessionUser, Station, Submission } from '@ktrack/shared';
 import { Guard } from '@/components/guard';
 import { useContests } from '@/components/results-view';
 import { Button, Dialog, Empty, ErrorState, Field, Loading, Notice, PageHeader, ReportBadge, VoteTable } from '@/components/ui';
@@ -20,8 +20,8 @@ function useDrafts(userId: string) {
   useEffect(() => {
     const load = () => void listDrafts(userId).then(setDrafts).catch(() => {});
     load();
-    window.addEventListener('vw:drafts', load);
-    return () => window.removeEventListener('vw:drafts', load);
+    window.addEventListener('kt:drafts', load);
+    return () => window.removeEventListener('kt:drafts', load);
   }, [userId]);
   return drafts;
 }
@@ -385,7 +385,7 @@ function ReportForm({ user, stations, contests, initialStation, original }: Form
 
       {outcome.waiting && !unsaved && (
         <Notice tone="warn" title="Saved on this phone">
-          It has not reached the server yet. Leave VoteWatch open and signed in and it will be sent when the connection returns. If you close it, open it again when you have signal.
+          It has not reached the server yet. Leave KTrack open and signed in and it will be sent when the connection returns. If you close it, open it again when you have signal.
         </Notice>
       )}
       {(outcome.refused ?? draft.error) && <Notice tone="bad" title="Not accepted">{outcome.refused ?? draft.error}</Notice>}

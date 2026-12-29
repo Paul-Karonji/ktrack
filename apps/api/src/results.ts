@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ContestResults, StationResult } from '@votewatch/shared';
+import type { ContestResults, StationResult } from '@ktrack/shared';
 import { Events } from './common/events';
 import { Db } from './common/prisma';
 import { toGroupSubmission } from './groups';

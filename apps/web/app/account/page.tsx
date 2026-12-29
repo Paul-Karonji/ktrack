@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { PASSWORD_MIN, SessionUser } from '@votewatch/shared';
+import { PASSWORD_MIN, SessionUser } from '@ktrack/shared';
 import { Guard } from '@/components/guard';
 import { AccountBadge, Button, Field, Notice, PageHeader } from '@/components/ui';
 import { api, errorText } from '@/lib/api';

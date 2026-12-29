@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { AuditVerification } from '@votewatch/shared';
-import { AUDIT_GENESIS, auditHash } from '@votewatch/shared/server';
+import type { AuditVerification } from '@ktrack/shared';
+import { AUDIT_GENESIS, auditHash } from '@ktrack/shared/server';
 import { Db, LOCK_AUDIT, Tx, lock } from './prisma';
 
 export interface AuditInput {
