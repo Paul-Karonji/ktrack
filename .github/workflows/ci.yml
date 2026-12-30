@@ -49,3 +49,30 @@ jobs:
         with:
           name: playwright-results
           path: test-results/
+
+  # Optional: start a deployment kept in a separate repository. Does nothing
+  # unless both secrets are set, so forks are unaffected.
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Start the deployment
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
+          DEPLOY_REPO: ${{ secrets.DEPLOY_REPO }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$DEPLOY_REPO" ]; then
+            echo "::notice::Automatic deployment is not set up"
+            exit 0
+          fi
+          latest="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::notice::A newer commit is on main; its own run will deploy it"
+            exit 0
+          fi
+          gh workflow run deploy.yml -R "$DEPLOY_REPO" -f ref="$GITHUB_SHA" -f dry_run=false >/dev/null
+          echo "Deployment started"
