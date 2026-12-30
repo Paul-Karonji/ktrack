@@ -37,6 +37,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Database backup and restore
+        run: bash deploy/backup.test.sh
       - name: Browser journeys
         # The end-to-end run migrates and seeds its own schema.
         run: |
