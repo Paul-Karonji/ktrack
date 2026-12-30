@@ -72,14 +72,40 @@ two is better for real load.
    The seed also creates sample stations and candidates: close them before real use.
 5. Check `https://<KTRACK_HOSTNAME>/api/health` returns OK and the site loads
    over HTTPS. Caddy obtains the certificate on first request.
-6. Schedule backups: `deploy/backup.sh` writes a nightly compressed `pg_dump`
-   of the managed database to `/opt/ktrack/backups` (keep 14 days). Copy dumps
-   off the server and record the audit chain head elsewhere. Photos live in R2;
-   copy them to a second bucket separately if you want an independent copy.
+6. Set up [backups](#backups).
 
 Changing `KTRACK_HOSTNAME` later means updating `KTRACK_HOSTNAME`, `WEB_ORIGIN`
 and `R2_PUBLIC_URL` (if the photo origin changes) in `.env` and rebuilding the
 web image.
+
+## Backups
+`deploy/backup.sh` saves KTrack's tables to `/opt/ktrack-backups` (or
+`KTRACK_BACKUP_DIR`), checks that the file can be read back, then deletes backups
+older than 14 days. It uses `pg_dump` 17 or newer if installed
+(`postgresql-client-17` from the PostgreSQL apt repository), otherwise Docker.
+
+```bash
+sudo mkdir -p /opt/ktrack-backups     # owned by the user that runs the backup
+bash deploy/backup.sh --check         # tests settings and connection, writes nothing
+bash deploy/backup.sh
+```
+
+Run it nightly with `crontab -e`, as a user that can read `.env`:
+
+```
+15 2 * * * bash /opt/ktrack/deploy/backup.sh >> /opt/ktrack-backups/backup.log 2>&1
+```
+
+Copy the files off the server: a backup kept only there is lost with it. Photos
+are not included; copy the R2 bucket separately. To restore into a **new, empty**
+database:
+
+```bash
+pg_restore --clean --if-exists --no-owner -d "postgresql://..." ktrack-<time>.dump
+```
+
+`--clean` deletes KTrack's existing tables in the target first, so check the
+address before running it.
 
 ## Release steps
 1. Back up the database.
