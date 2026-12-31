@@ -74,5 +74,8 @@ jobs:
             echo "::notice::A newer commit is on main; its own run will deploy it"
             exit 0
           fi
-          gh workflow run deploy.yml -R "$DEPLOY_REPO" -f ref="$GITHUB_SHA" -f dry_run=false >/dev/null
+          # Called directly: `gh workflow run` also reads the repository, which
+          # would need more access than this token has.
+          gh api -X POST "repos/$DEPLOY_REPO/actions/workflows/deploy.yml/dispatches" \
+            -f ref=main -f "inputs[ref]=$GITHUB_SHA" -f "inputs[dry_run]=false" >/dev/null
           echo "Deployment started"
