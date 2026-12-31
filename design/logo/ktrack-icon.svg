@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <title>icon-colour</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <rect id="Bar_1" data-name="Bar 1" x="64" y="64" width="64" height="384" fill="#14213d"/>
+    <rect id="Bar_2" data-name="Bar 2" x="160" y="64" width="64" height="384" fill="#14213d"/>
+    <polygon id="Arms" points="352,64 448,64 288,256 448,448 352,448 224,294.4 224,217.6" fill="#0b5d4b"/>
+  </g>
+</svg>

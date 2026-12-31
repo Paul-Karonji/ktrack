@@ -165,6 +165,15 @@ test('from sign-up to a settled tally', async ({ browser }) => {
   await expect(row).toContainText('250');
   await review(visitor.page, '12-results-confirmed');
 
+  // The home page shows the same tally, and its search opens the station list.
+  await visitor.page.goto('/');
+  await expect(visitor.page.getByText('1 of 3 stations counted')).toBeVisible();
+  await review(visitor.page, '12b-home-live');
+  await visitor.page.getByLabel('Find a station, place or IEBC code').fill('Central');
+  await visitor.page.getByRole('button', { name: 'Search' }).click();
+  await expect(visitor.page).toHaveURL(/\/results\?q=Central/);
+  await expect(visitor.page.getByLabel('Find a station, place or IEBC code')).toHaveValue('Central');
+
   await visitor.page.getByRole('link', { name: new RegExp(STATION) }).click();
   await expect(visitor.page.getByRole('heading', { name: /Evidence/ })).toBeVisible();
   await visitor.page.getByRole('button', { name: /^Check fingerprint/ }).first().click();

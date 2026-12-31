@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Page, StationResult } from '@ktrack/shared';
 import { ContestTabs, LiveFlag, Totals, useContestChoice } from '@/components/results-view';
 import { ConfidenceBadge, Empty, ErrorState, Field, Loading, PageHeader, Pager } from '@/components/ui';
@@ -12,6 +12,8 @@ import { api } from '@/lib/api';
 function Stations({ contestId }: { contestId: string }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  // The home page search arrives as ?q=. Read after mounting, so the page can still be prerendered.
+  useEffect(() => setSearch(new URLSearchParams(window.location.search).get('q') ?? ''), []);
   const query = useQuery({
     queryKey: ['results', contestId, 'stations', search, page],
     queryFn: () =>

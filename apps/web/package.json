@@ -13,8 +13,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.66.0",
+    "@fontsource-variable/archivo": "^6.0.1",
     "@ktrack/shared": "workspace:*",
+    "@tanstack/react-query": "^5.66.0",
     "dotenv": "^16.6.1",
     "lucide-react": "^1.16.0",
     "next": "^15.2.0",
