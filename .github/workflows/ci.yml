@@ -50,8 +50,9 @@ jobs:
           name: playwright-results
           path: test-results/
 
-  # Optional: start a deployment kept in a separate repository. Does nothing
-  # unless both secrets are set, so forks are unaffected.
+  # Optional: start a deployment kept in a separate repository. Only when the last
+  # commit pushed starts with the word "deploy" (for a merged pull request, its title).
+  # Does nothing unless both secrets are set, so forks are unaffected.
   deploy:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -64,14 +65,27 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
           DEPLOY_REPO: ${{ secrets.DEPLOY_REPO }}
+          READ_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          asks_to_deploy() {
+            local title="${1%%$'\n'*}"
+            if [[ "$title" == "Merge pull request #"* ]]; then
+              title="$(sed -n 3p <<<"$1")"
+            fi
+            [[ "${title,,}" =~ ^deploy([^a-z0-9_-]|$) ]]
+          }
+          if ! asks_to_deploy "$MESSAGE"; then
+            echo "::notice::Not deployed: the commit message does not start with \"deploy\""
+            exit 0
+          fi
           if [ -z "$GH_TOKEN" ] || [ -z "$DEPLOY_REPO" ]; then
             echo "::notice::Automatic deployment is not set up"
             exit 0
           fi
-          latest="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
-          if [ "$latest" != "$GITHUB_SHA" ]; then
-            echo "::notice::A newer commit is on main; its own run will deploy it"
+          latest="$(GH_TOKEN="$READ_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main")"
+          if [ "$(jq -r .sha <<<"$latest")" != "$GITHUB_SHA" ] && asks_to_deploy "$(jq -r .commit.message <<<"$latest")"; then
+            echo "::notice::A newer commit on main also asks to deploy; its own run will do it"
             exit 0
           fi
           # Called directly: `gh workflow run` also reads the repository, which
