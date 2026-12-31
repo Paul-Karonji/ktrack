@@ -41,8 +41,8 @@ export function LiveFlag({ onChange }: { onChange?: () => void }) {
   );
 }
 
-/** Totals for one contest: a ruled ranking with proportional bars. */
-export function Totals({ contestId }: { contestId: string }) {
+/** Totals for one contest: a ruled ranking with proportional bars. `slim` shrinks the empty state to one line. */
+export function Totals({ contestId, slim = false }: { contestId: string; slim?: boolean }) {
   const query = useQuery({
     queryKey: ['results', contestId, 'totals'],
     queryFn: () => api<ContestResults>(`/results?contestId=${contestId}`),
@@ -51,21 +51,29 @@ export function Totals({ contestId }: { contestId: string }) {
   if (query.isError && !query.data) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const data = query.data!;
   const { confirmed, verified, unconfirmed, disputed } = data.stations;
-  if (!confirmed && !verified && !unconfirmed && !disputed) {
+  const counted = confirmed + verified + unconfirmed;
+  if (!counted && !disputed) {
+    if (slim) {
+      return (
+        <p className="border-l-4 border-ink bg-white p-4">
+          <strong>No reports yet</strong> from {data.stationCount.toLocaleString()} {data.stationCount === 1 ? 'station' : 'stations'}. Figures
+          appear here as observers send them.
+        </p>
+      );
+    }
     return <Empty title="No reports yet">Figures appear here as soon as observers send signed tally sheets.</Empty>;
   }
   return (
     <section aria-label={`${data.contest.name} totals`} className="sheet p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
-          <h2>{data.contest.name}</h2>
-          <p className="num text-sm text-muted">
-            Partial: {confirmed + verified + unconfirmed} of {data.stationCount} stations counted. As of{' '}
-            {new Date(query.dataUpdatedAt).toLocaleTimeString()}
+          <h3 className="font-bold">{data.contest.name}</h3>
+          <p className="num">
+            <strong className="text-3xl tracking-tight">{counted.toLocaleString()}</strong> of {data.stationCount.toLocaleString()} stations counted
           </p>
         </div>
-        <p className="num">
-          <strong className="text-2xl">{data.totalVotes.toLocaleString()}</strong> votes counted
+        <p className="num text-muted">
+          {data.totalVotes.toLocaleString()} votes. As of {new Date(query.dataUpdatedAt).toLocaleTimeString()}
         </p>
       </div>
       {data.totalVotes === 0 && <p className="mb-2 font-semibold text-warn">Nothing is counted yet: the reports so far are disputed.</p>}
@@ -79,7 +87,7 @@ export function Totals({ contestId }: { contestId: string }) {
               </span>
             </div>
             <div aria-hidden className="mt-1 h-2 rounded bg-paper">
-              <div className="h-2 rounded bg-accent" style={{ width: `${c.percentage}%` }} />
+              <div className="h-2 rounded bg-ink" style={{ width: `${c.percentage}%` }} />
             </div>
           </li>
         ))}

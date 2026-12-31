@@ -16,6 +16,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ReactNode, useEffect, useState } from 'react';
+import { LogoMark } from '@/components/logo';
 import { useSession, useSessionExpiry } from '@/lib/auth';
 import { ANNOUNCE_EVENT, announce } from '@/lib/announce';
 import { getDraft, listDrafts } from '@/lib/drafts';
@@ -103,6 +104,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const links = user?.role === 'ADMIN' ? ADMIN : user ? OBSERVER : PUBLIC;
   const current = (href: string) => (href === '/' || href === '/admin' ? path === href : path.startsWith(href));
   const bottomBar = user?.role !== 'ADMIN';
+  const home = path === '/'; // Its bands run edge to edge, so it sets its own margins.
   const leave = async () => {
     const unsent = user?.role === 'OBSERVER' ? (await listDrafts(user.id).catch(() => [])).filter((d) => d.queued).length : 0;
     if (unsent && !window.confirm(`${unsent} report(s) have not been sent. They stay on this phone but are only sent after you sign in again. Sign out?`)) return;
@@ -120,7 +122,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="border-b border-rule bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Link href="/" className="flex min-h-[44px] items-center gap-2 text-lg font-bold">
-            <FileCheck2 aria-hidden className="h-6 w-6 text-accent" />
+            <LogoMark className="h-7 w-7" />
             <span>KTrack</span>
             <span className="hidden text-sm font-normal text-muted sm:inline">Kenya Track</span>
           </Link>
@@ -165,7 +167,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <Announcer />
-      <main id="main" className={`mx-auto w-full max-w-5xl flex-1 px-4 py-6 ${bottomBar ? 'pb-28 md:pb-10' : ''}`}>
+      <main
+        id="main"
+        className={
+          home
+            ? `flex w-full flex-1 flex-col ${bottomBar ? 'pb-16 md:pb-0' : ''}`
+            : `mx-auto w-full max-w-5xl flex-1 px-4 py-6 ${bottomBar ? 'pb-28 md:pb-10' : ''}`
+        }
+      >
         {children}
       </main>
       {bottomBar && (
